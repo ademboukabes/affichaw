@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skip2/go-qrcode"
 	"golang.org/x/term"
 
 	"github.com/ademboukabes/affichaw/internal/notify"
@@ -138,7 +139,13 @@ func setupNtfy(cfg *store.Config) {
 
 	fmt.Println(`
 1. Install the "ntfy" app on your phone (Play Store / App Store).
-2. In the app, tap "+" and enter this topic:`)
+2. Scan this QR code with your phone:`)
+	if qr, err := qrcode.New(n.SubscribeURL(), qrcode.Low); err == nil {
+		// Dark modules on a light background: this is the rendering that
+		// phone cameras read reliably, even in a dark terminal.
+		fmt.Println(qr.ToSmallString(false))
+	}
+	fmt.Println("   Or, in the app, tap \"+\" and enter this topic:")
 	fmt.Printf("\n     %s\n\n", n.Topic)
 	fmt.Println("   Keep it to yourself: anyone who knows it can read your notifications.")
 	ask("\nPress Enter once subscribed", "")

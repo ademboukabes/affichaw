@@ -118,6 +118,9 @@ type Ntfy struct {
 
 func (Ntfy) Name() string { return "ntfy" }
 
+// SubscribeURL is the topic's web address, which the QR code holds.
+func (n Ntfy) SubscribeURL() string { return strings.TrimRight(n.Server, "/") + "/" + n.Topic }
+
 func (n Ntfy) Send(m Message) error {
 	payload := map[string]any{
 		"topic":    n.Topic,
