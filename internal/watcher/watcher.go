@@ -21,10 +21,10 @@ import (
 // Kinds of published items, used as key prefixes in the snapshot.
 const (
 	kindExam   = "exam"
-	kindRatt   = "ratt"
+	kindMakeup = "makeup"
 	kindCC     = "cc"
-	kindSem    = "sem"
-	kindAnnuel = "annuel"
+	kindSem    = "semester"
+	kindAnnual = "annual"
 )
 
 // Snapshot maps an item key ("exam|Graph Theory") to its value.
@@ -39,7 +39,7 @@ type Change struct {
 func Fetch(c *progres.Client, dia int) (Snapshot, error) {
 	s := Snapshot{}
 
-	exams, err := c.NotesExamen(dia)
+	exams, err := c.ExamGrades(dia)
 	if err != nil {
 		return nil, err
 	}
@@ -48,47 +48,47 @@ func Fetch(c *progres.Client, dia int) (Snapshot, error) {
 			continue
 		}
 		kind := kindExam
-		if n.IsRattrapage() {
-			kind = kindRatt
+		if n.IsMakeup() {
+			kind = kindMakeup
 		}
-		s[kind+"|"+n.Matiere] = fmtNote(*n.Note)
+		s[kind+"|"+n.Subject] = fmtGrade(*n.Note)
 	}
 
-	ccs, err := c.NotesCC(dia)
+	ccs, err := c.CCGrades(dia)
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range ccs {
 		if n.Note != nil {
-			s[kindCC+"|"+n.Matiere] = fmtNote(*n.Note)
+			s[kindCC+"|"+n.Subject] = fmtGrade(*n.Note)
 		}
 	}
 
-	bilans, err := c.Bilans(dia)
+	bilans, err := c.SemesterReports(dia)
 	if err != nil {
 		return nil, err
 	}
 	for _, b := range bilans {
-		if b.Moyenne != nil && *b.Moyenne > 0 {
-			s[kindSem+"|"+b.Periode] = fmtNote(*b.Moyenne)
+		if b.Average != nil && *b.Average > 0 {
+			s[kindSem+"|"+b.Semester] = fmtGrade(*b.Average)
 		}
 	}
 
-	an, err := c.Annuel(dia)
+	an, err := c.AnnualReport(dia)
 	if err != nil {
 		return nil, err
 	}
-	if an != nil && (an.Decision != "" || (an.Moyenne != nil && *an.Moyenne > 0)) {
+	if an != nil && (an.Decision != "" || (an.Average != nil && *an.Average > 0)) {
 		v := an.Decision
-		if an.Moyenne != nil && *an.Moyenne > 0 {
-			v = strings.TrimSpace(fmtNote(*an.Moyenne) + " " + v)
+		if an.Average != nil && *an.Average > 0 {
+			v = strings.TrimSpace(fmtGrade(*an.Average) + " " + v)
 		}
-		s[kindAnnuel+"|Bilan annuel"] = v
+		s[kindAnnual+"|Annual report"] = v
 	}
 	return s, nil
 }
 
-func fmtNote(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+func fmtGrade(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // Diff lists the items of cur that are new or changed compared with prev.
 func Diff(prev, cur Snapshot) []Change {
@@ -108,13 +108,13 @@ func kindName(k string) string {
 	switch k {
 	case kindExam:
 		return "Exam"
-	case kindRatt:
+	case kindMakeup:
 		return "Make-up exam"
 	case kindCC:
 		return "Continuous assessment"
 	case kindSem:
 		return "Average"
-	case kindAnnuel:
+	case kindAnnual:
 		return "Result"
 	}
 	return k
@@ -131,7 +131,7 @@ func Message(changes []Change, showGrades bool) notify.Message {
 		line := fmt.Sprintf("%s - %s", c.Label, kindName(c.Kind))
 		if showGrades {
 			val := c.New
-			if c.Kind != kindAnnuel {
+			if c.Kind != kindAnnual {
 				val += "/20"
 			}
 			line += ": " + val
@@ -205,7 +205,7 @@ func (w *Watcher) ensureLogin() error {
 	if w.Client.TokenValid() {
 		return nil
 	}
-	return w.Client.Login(w.Cfg.Matricule, w.Password)
+	return w.Client.Login(w.Cfg.StudentID, w.Password)
 }
 
 // Check polls once. It returns the changes found, after saving them.
@@ -213,10 +213,10 @@ func (w *Watcher) Check() ([]Change, error) {
 	if err := w.ensureLogin(); err != nil {
 		return nil, err
 	}
-	dia, err := w.Client.CurrentDia()
+	dia, err := w.Client.CurrentEnrollment()
 	if errors.Is(err, progres.ErrUnauthorized) {
-		if err = w.Client.Login(w.Cfg.Matricule, w.Password); err == nil {
-			dia, err = w.Client.CurrentDia()
+		if err = w.Client.Login(w.Cfg.StudentID, w.Password); err == nil {
+			dia, err = w.Client.CurrentEnrollment()
 		}
 	}
 	if err != nil {
@@ -231,11 +231,11 @@ func (w *Watcher) Check() ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	first := st.DiaID != dia.ID || st.Snapshot == nil
+	first := st.Version != store.StateVersion || st.EnrollmentID != dia.ID || st.Snapshot == nil
 	var changes []Change
 	if first {
 		w.Log.Printf("Baseline saved for %s %s (%s): %d grade(s) already published. "+
-			"You will be notified of new ones.", dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode, len(cur))
+			"You will be notified of new ones.", dia.Level, dia.Specialty, dia.AcademicYear, len(cur))
 	} else {
 		changes = Diff(Snapshot(st.Snapshot), cur)
 		// Keep items that vanished (the server sometimes hides grades for a
@@ -254,7 +254,7 @@ func (w *Watcher) Check() ([]Change, error) {
 		}
 		w.Log.Printf("%s\n%s", msg.Title, indent(Message(changes, true).Body))
 	}
-	if err := store.SaveState(store.State{DiaID: dia.ID, Snapshot: cur}); err != nil {
+	if err := store.SaveState(store.State{Version: store.StateVersion, EnrollmentID: dia.ID, Snapshot: cur}); err != nil {
 		return changes, err
 	}
 	return changes, nil
@@ -298,7 +298,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 				w.Log.Printf("Nothing new.")
 			}
 		}
-		// ±20 % jitter so that many students do not hit the server together.
+		// +-20% jitter so that many students do not hit the server together.
 		wait = time.Duration(float64(wait) * (0.8 + 0.4*rand.Float64()))
 		w.Log.Printf("Next check around %s.", time.Now().Add(wait).Format("15:04"))
 		woke, ok := sleepWall(ctx, wait, 30*time.Second, time.Now)

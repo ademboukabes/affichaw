@@ -69,13 +69,13 @@ func Run() (store.Config, string, error) {
 	var password string
 	client := progres.New()
 	for {
-		cfg.Matricule = ask("\nStudent ID (matricule)", cfg.Matricule)
+		cfg.StudentID = ask("\nStudent ID (studentID)", cfg.StudentID)
 		var err error
 		if password, err = AskPassword("PROGRES password"); err != nil {
 			return cfg, "", err
 		}
 		fmt.Print("Logging in to PROGRES... ")
-		err = client.Login(cfg.Matricule, password)
+		err = client.Login(cfg.StudentID, password)
 		if err == nil {
 			break
 		}
@@ -84,15 +84,15 @@ func Run() (store.Config, string, error) {
 			return cfg, "", err
 		}
 	}
-	if dia, err := client.CurrentDia(); err == nil {
-		fmt.Printf("OK. Hello %s %s - %s %s (%s)\n", dia.Prenom, dia.Nom, dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode)
+	if dia, err := client.CurrentEnrollment(); err == nil {
+		fmt.Printf("OK. Hello %s %s - %s %s (%s)\n", dia.FirstName, dia.LastName, dia.Level, dia.Specialty, dia.AcademicYear)
 	} else {
 		fmt.Println("OK")
 	}
 
 	fmt.Println("\nThe password is needed to log in again (the PROGRES token expires after 24 hours).")
 	if yes("Store it in the system keychain (Keychain / Credential Manager / Secret Service)?", true) {
-		if err := store.SavePassword(cfg.Matricule, password); err != nil {
+		if err := store.SavePassword(cfg.StudentID, password); err != nil {
 			fmt.Println("Keychain unavailable:", err)
 			fmt.Println("It will be asked at every start (or set AFFICHAW_PASSWORD).")
 		} else {

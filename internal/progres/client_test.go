@@ -47,12 +47,12 @@ func TestLoginAndFetch(t *testing.T) {
 	if c.UUID() != "u-1" || !c.TokenValid() {
 		t.Fatalf("uuid=%q valid=%v", c.UUID(), c.TokenValid())
 	}
-	dia, err := c.CurrentDia()
+	dia, err := c.CurrentEnrollment()
 	if err != nil || dia.ID != 2 {
 		t.Fatalf("current dia = %+v, %v", dia, err)
 	}
-	notes, err := c.NotesExamen(dia.ID)
-	if err != nil || len(notes) != 2 || notes[0].Note != nil || *notes[1].Note != 15.5 || !notes[1].IsRattrapage() {
+	notes, err := c.ExamGrades(dia.ID)
+	if err != nil || len(notes) != 2 || notes[0].Note != nil || *notes[1].Note != 15.5 || !notes[1].IsMakeup() {
 		t.Fatalf("notes = %+v, %v", notes, err)
 	}
 }

@@ -16,7 +16,10 @@ const keyringService = "affichaw"
 
 // Config is what the user chose during setup.
 type Config struct {
-	Matricule       string `json:"matricule"`
+	StudentID string `json:"student_id"`
+	// LegacyMatricule is read from configs written before v0.2, then moved
+	// to StudentID.
+	LegacyMatricule string `json:"matricule,omitempty"`
 	IntervalMinutes int    `json:"interval_minutes"`
 	ShowGrades      bool   `json:"show_grades"`
 
@@ -29,10 +32,16 @@ type Config struct {
 	TelegramChatID int64  `json:"telegram_chat_id,omitempty"`
 }
 
+// StateVersion changes when the snapshot keys change. A state saved with
+// another version is ignored, so the next check records a new baseline
+// instead of reporting every grade as new.
+const StateVersion = 1
+
 // State is the last snapshot of published grades, per enrollment.
 type State struct {
-	DiaID    int               `json:"dia_id"`
-	Snapshot map[string]string `json:"snapshot"`
+	Version      int               `json:"version"`
+	EnrollmentID int               `json:"enrollment_id"`
+	Snapshot     map[string]string `json:"snapshot"`
 }
 
 // Dir returns the config directory, creating it when needed.
@@ -99,6 +108,10 @@ func LoadConfig() (c Config, ok bool, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, false, nil
 	}
+	if c.StudentID == "" {
+		c.StudentID = c.LegacyMatricule
+	}
+	c.LegacyMatricule = ""
 	return c, err == nil, err
 }
 
@@ -119,32 +132,32 @@ func LoadState() (State, error) {
 func SaveState(s State) error { return writeJSON("state.json", s) }
 
 // Reset deletes every file and the stored password.
-func Reset(matricule string) error {
+func Reset(studentID string) error {
 	d, err := Dir()
 	if err != nil {
 		return err
 	}
-	if matricule != "" {
-		_ = DeletePassword(matricule)
+	if studentID != "" {
+		_ = DeletePassword(studentID)
 	}
 	return os.RemoveAll(d)
 }
 
 // SavePassword stores the password in the OS keychain.
-func SavePassword(matricule, password string) error {
-	return keyring.Set(keyringService, matricule, password)
+func SavePassword(studentID, password string) error {
+	return keyring.Set(keyringService, studentID, password)
 }
 
 // LoadPassword reads the password: the AFFICHAW_PASSWORD environment variable
 // wins (for servers without a keychain), then the OS keychain.
-func LoadPassword(matricule string) (string, error) {
+func LoadPassword(studentID string) (string, error) {
 	if p := os.Getenv("AFFICHAW_PASSWORD"); p != "" {
 		return p, nil
 	}
-	return keyring.Get(keyringService, matricule)
+	return keyring.Get(keyringService, studentID)
 }
 
 // DeletePassword removes the password from the keychain.
-func DeletePassword(matricule string) error {
-	return keyring.Delete(keyringService, matricule)
+func DeletePassword(studentID string) error {
+	return keyring.Delete(keyringService, studentID)
 }

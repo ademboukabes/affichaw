@@ -109,7 +109,7 @@ func dispatch(cmd string) error {
 	case "reset":
 		cfg, _, _ := store.LoadConfig()
 		_ = service.Uninstall()
-		if err := store.Reset(cfg.Matricule); err != nil {
+		if err := store.Reset(cfg.StudentID); err != nil {
 			return err
 		}
 		fmt.Println("Everything was deleted.")
@@ -151,12 +151,12 @@ func watch(cmd string) error {
 		}
 	}
 	if password == "" {
-		password, err = store.LoadPassword(cfg.Matricule)
+		password, err = store.LoadPassword(cfg.StudentID)
 		if err != nil {
 			if !interactive {
 				return errors.New("password not found in the keychain: run 'affichaw setup' again or set AFFICHAW_PASSWORD")
 			}
-			if password, err = setup.AskPassword("PROGRES password for " + cfg.Matricule); err != nil {
+			if password, err = setup.AskPassword("PROGRES password for " + cfg.StudentID); err != nil {
 				return err
 			}
 		}
@@ -188,7 +188,7 @@ func watch(cmd string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	w.Log.Printf("affichaw is watching PROGRES for %s every ~%d min (%s). Press Ctrl+C to stop.",
-		cfg.Matricule, cfg.IntervalMinutes, names(notifiers))
+		cfg.StudentID, cfg.IntervalMinutes, names(notifiers))
 	return w.Run(ctx)
 }
 

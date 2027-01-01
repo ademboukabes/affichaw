@@ -23,7 +23,7 @@ var defaultHosts = []string{"https://progres.mesrs.dz", "https://api-webetu.mesr
 const maxAttempts = 3
 
 var (
-	// ErrBadCredentials means the server refused the matricule/password.
+	// ErrBadCredentials means the server refused the studentID/password.
 	ErrBadCredentials = errors.New("wrong student ID or password")
 	// ErrNetwork means no PROGRES host could be reached (no answer at all).
 	ErrNetwork = errors.New("cannot reach the PROGRES server")
@@ -72,8 +72,8 @@ func (c *Client) TokenValid() bool {
 }
 
 // Login authenticates and keeps the token for the next calls.
-func (c *Client) Login(matricule, password string) error {
-	body, _ := json.Marshal(map[string]string{"username": matricule, "password": password})
+func (c *Client) Login(studentID, password string) error {
+	body, _ := json.Marshal(map[string]string{"username": studentID, "password": password})
 	resp, err := c.do(func(host string) (*http.Request, error) {
 		req, err := http.NewRequest("POST", host+"/api/authentication/v1/", bytes.NewReader(body))
 		if err == nil {
@@ -209,96 +209,96 @@ func (c *Client) get(path string, v any) error {
 // Data
 // ---------------------------------------------------------------------------
 
-// Dia is one enrollment (one academic year in one program).
-type Dia struct {
-	ID                  int    `json:"id"`
-	AnneeAcademiqueCode string `json:"anneeAcademiqueCode"`
-	CodeNiveau          string `json:"codeNiveau"`
-	NiveauLibelleLongLt string `json:"niveauLibelleLongLt"`
-	OfLlSpecialite      string `json:"ofLlSpecialite"`
-	Etablissement       string `json:"llEtablissementLatin"`
-	Nom                 string `json:"individuNomLatin"`
-	Prenom              string `json:"individuPrenomLatin"`
+// Enrollment is one enrollment (one academic year in one program).
+type Enrollment struct {
+	ID           int    `json:"id"`
+	AcademicYear string `json:"anneeAcademiqueCode"`
+	Level        string `json:"codeNiveau"`
+	LevelName    string `json:"niveauLibelleLongLt"`
+	Specialty    string `json:"ofLlSpecialite"`
+	University   string `json:"llEtablissementLatin"`
+	LastName     string `json:"individuNomLatin"`
+	FirstName    string `json:"individuPrenomLatin"`
 }
 
-// NoteExamen is an exam grade. Note is nil until the grade is entered.
-type NoteExamen struct {
-	Matiere     string   `json:"mcLibelleFr"`
-	Note        *float64 `json:"noteExamen"`
-	Coefficient float64  `json:"rattachementMcCoefficient"`
-	Session     string   `json:"planningSessionIntitule"`
-	DateRecours string   `json:"dateLimiteDepotRecours"`
+// ExamGrade is an exam grade. Note is nil until the grade is entered.
+type ExamGrade struct {
+	Subject        string   `json:"mcLibelleFr"`
+	Note           *float64 `json:"noteExamen"`
+	Coefficient    float64  `json:"rattachementMcCoefficient"`
+	Session        string   `json:"planningSessionIntitule"`
+	AppealDeadline string   `json:"dateLimiteDepotRecours"`
 }
 
-// IsRattrapage reports whether the grade belongs to the make-up session.
-func (n NoteExamen) IsRattrapage() bool {
+// IsMakeup reports whether the grade belongs to the make-up session.
+func (n ExamGrade) IsMakeup() bool {
 	return strings.Contains(strings.ToLower(n.Session), "ratt")
 }
 
-// NoteCC is a continuous-assessment grade.
-type NoteCC struct {
-	Matiere string   `json:"mcLibelleFr"`
+// CCGrade is a continuous-assessment grade.
+type CCGrade struct {
+	Subject string   `json:"mcLibelleFr"`
 	Note    *float64 `json:"noteCC"`
 }
 
-// PeriodeBilan is a semester transcript.
-type PeriodeBilan struct {
-	Periode string   `json:"periodeLibelleFr"`
-	Moyenne *float64 `json:"moyenne"`
+// SemesterReport is a semester transcript.
+type SemesterReport struct {
+	Semester string   `json:"periodeLibelleFr"`
+	Average  *float64 `json:"moyenne"`
 }
 
-// BilanAnnuel is the yearly summary.
-type BilanAnnuel struct {
-	Moyenne  *float64 `json:"moyenne"`
+// AnnualReport is the yearly summary.
+type AnnualReport struct {
+	Average  *float64 `json:"moyenne"`
 	Decision string   `json:"typeDecisionLibelleFr"`
 }
 
-// Dias lists the enrollments.
-func (c *Client) Dias() ([]Dia, error) {
-	var v []Dia
+// Enrollments lists the enrollments.
+func (c *Client) Enrollments() ([]Enrollment, error) {
+	var v []Enrollment
 	err := c.get("/api/infos/bac/"+c.uuid+"/dias", &v)
 	return v, err
 }
 
-// CurrentDia returns the most recent enrollment.
-func (c *Client) CurrentDia() (Dia, error) {
-	dias, err := c.Dias()
+// CurrentEnrollment returns the most recent enrollment.
+func (c *Client) CurrentEnrollment() (Enrollment, error) {
+	dias, err := c.Enrollments()
 	if err != nil {
-		return Dia{}, err
+		return Enrollment{}, err
 	}
 	if len(dias) == 0 {
-		return Dia{}, errors.New("no enrollment found on this account")
+		return Enrollment{}, errors.New("no enrollment found on this account")
 	}
 	sort.SliceStable(dias, func(i, j int) bool {
-		return dias[i].AnneeAcademiqueCode > dias[j].AnneeAcademiqueCode
+		return dias[i].AcademicYear > dias[j].AcademicYear
 	})
 	return dias[0], nil
 }
 
-// NotesExamen returns the exam grades of an enrollment.
-func (c *Client) NotesExamen(dia int) ([]NoteExamen, error) {
-	var v []NoteExamen
+// ExamGrades returns the exam grades of an enrollment.
+func (c *Client) ExamGrades(dia int) ([]ExamGrade, error) {
+	var v []ExamGrade
 	err := c.get(fmt.Sprintf("/api/infos/planningSession/dia/%d/noteExamens", dia), &v)
 	return v, err
 }
 
-// NotesCC returns the continuous-assessment grades of an enrollment.
-func (c *Client) NotesCC(dia int) ([]NoteCC, error) {
-	var v []NoteCC
+// CCGrades returns the continuous-assessment grades of an enrollment.
+func (c *Client) CCGrades(dia int) ([]CCGrade, error) {
+	var v []CCGrade
 	err := c.get(fmt.Sprintf("/api/infos/controleContinue/dia/%d/notesCC", dia), &v)
 	return v, err
 }
 
-// Bilans returns the semester transcripts of an enrollment.
-func (c *Client) Bilans(dia int) ([]PeriodeBilan, error) {
-	var v []PeriodeBilan
+// SemesterReports returns the semester transcripts of an enrollment.
+func (c *Client) SemesterReports(dia int) ([]SemesterReport, error) {
+	var v []SemesterReport
 	err := c.get(fmt.Sprintf("/api/infos/bac/%s/dias/%d/periode/bilans", c.uuid, dia), &v)
 	return v, err
 }
 
-// Annuel returns the latest yearly summary, or nil when none is published.
-func (c *Client) Annuel(dia int) (*BilanAnnuel, error) {
-	var v []BilanAnnuel
+// AnnualReport returns the latest yearly summary, or nil when none is published.
+func (c *Client) AnnualReport(dia int) (*AnnualReport, error) {
+	var v []AnnualReport
 	if err := c.get(fmt.Sprintf("/api/infos/bac/%s/dia/%d/annuel/bilan", c.uuid, dia), &v); err != nil {
 		return nil, err
 	}
