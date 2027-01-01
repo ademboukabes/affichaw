@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand/v2"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -152,6 +153,51 @@ type Watcher struct {
 	Client   *progres.Client
 	Notifier notify.Multi
 	Log      *log.Logger
+
+	// Online reports whether this machine has internet access. Nil means
+	// IsOnline. Tests replace it.
+	Online func() bool
+	// OfflinePoll is how often connectivity is checked while offline.
+	// Zero means one minute.
+	OfflinePoll time.Duration
+}
+
+// IsOnline tells "no internet here" apart from "PROGRES is down" by opening
+// a TCP connection to two public DNS resolvers. Nothing is sent.
+func IsOnline() bool {
+	for _, addr := range []string{"1.1.1.1:443", "8.8.8.8:443"} {
+		if conn, err := net.DialTimeout("tcp", addr, 3*time.Second); err == nil {
+			conn.Close()
+			return true
+		}
+	}
+	return false
+}
+
+func (w *Watcher) online() bool {
+	if w.Online != nil {
+		return w.Online()
+	}
+	return IsOnline()
+}
+
+// waitOnline blocks until the machine is back online. It returns false when
+// ctx is cancelled first.
+func (w *Watcher) waitOnline(ctx context.Context) bool {
+	poll := w.OfflinePoll
+	if poll == 0 {
+		poll = time.Minute
+	}
+	w.Log.Printf("📴 Pas de connexion internet. Je revérifie dès qu'elle revient.")
+	for !w.online() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(poll):
+		}
+	}
+	w.Log.Printf("📶 Connexion revenue, vérification immédiate.")
+	return true
 }
 
 // ensureLogin logs in when there is no valid token.
@@ -220,6 +266,7 @@ func indent(s string) string { return "   " + strings.ReplaceAll(s, "\n", "\n   
 func (w *Watcher) Run(ctx context.Context) error {
 	interval := time.Duration(w.Cfg.IntervalMinutes) * time.Minute
 	failures := 0
+	reauthed := false
 	for {
 		changes, err := w.Check()
 		wait := interval
@@ -227,13 +274,26 @@ func (w *Watcher) Run(ctx context.Context) error {
 		case errors.Is(err, progres.ErrBadCredentials), errors.Is(err, progres.ErrMFA):
 			_ = w.Notifier.Send(notify.Message{Title: "⚠️ Affichaw arrêté", Body: err.Error()})
 			return err
+		case errors.Is(err, progres.ErrUnauthorized) && !reauthed:
+			// Token rejected before its expiry: log in again right away, once.
+			reauthed = true
+			w.Client.ClearToken()
+			w.Log.Printf("Session refusée par PROGRES, reconnexion.")
+			continue
+		case errors.Is(err, progres.ErrNetwork) && !w.online():
+			// Our own connection is down, not PROGRES: retry as soon as it
+			// is back instead of backing off.
+			if !w.waitOnline(ctx) {
+				return nil
+			}
+			continue
 		case err != nil:
 			failures++
 			// Back off when PROGRES is down, without hammering it.
 			wait = min(interval*time.Duration(1<<min(failures, 3))/2, 60*time.Minute)
 			w.Log.Printf("⚠️  %v (nouvel essai dans %s)", err, wait.Round(time.Second))
 		default:
-			failures = 0
+			failures, reauthed = 0, false
 			if len(changes) == 0 {
 				w.Log.Printf("Rien de nouveau.")
 			}

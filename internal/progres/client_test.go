@@ -67,3 +67,14 @@ func TestLoginErrors(t *testing.T) {
 		t.Errorf("want MFA, got %v", err)
 	}
 }
+
+func TestUnreachableIsErrNetwork(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close() // nothing listens there any more
+	c := New()
+	c.hosts = []string{url}
+	if err := c.Login("x", "y"); !errors.Is(err, ErrNetwork) {
+		t.Errorf("want ErrNetwork, got %v", err)
+	}
+}

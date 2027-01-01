@@ -25,6 +25,8 @@ const maxAttempts = 3
 var (
 	// ErrBadCredentials means the server refused the matricule/password.
 	ErrBadCredentials = errors.New("matricule ou mot de passe incorrect")
+	// ErrNetwork means no PROGRES host could be reached (no answer at all).
+	ErrNetwork = errors.New("serveur PROGRES injoignable")
 	// ErrUnauthorized means the token is no longer accepted.
 	ErrUnauthorized = errors.New("session expirée")
 	// ErrMFA means the account has two-factor authentication enabled, which
@@ -60,6 +62,9 @@ func New() *Client {
 
 // UUID returns the student's uuid, read from the token.
 func (c *Client) UUID() string { return c.uuid }
+
+// ClearToken forgets the token, so that the next call logs in again.
+func (c *Client) ClearToken() { c.token = "" }
 
 // TokenValid reports whether a token is held and is not about to expire.
 func (c *Client) TokenValid() bool {
@@ -168,7 +173,7 @@ func (c *Client) do(build func(host string) (*http.Request, error)) (*http.Respo
 		}
 		lastErr = err
 	}
-	return nil, fmt.Errorf("serveur PROGRES injoignable: %w", lastErr)
+	return nil, fmt.Errorf("%w: %v", ErrNetwork, lastErr)
 }
 
 func (c *Client) get(path string, v any) error {
