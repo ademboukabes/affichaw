@@ -129,6 +129,21 @@ AFFICHAW_PASSWORD='...' affichaw run
 
 `AFFICHAW_PASSWORD` is only needed where there is no OS keychain.
 
+## Testing without real grades
+
+`demo/server` is a fake PROGRES where you publish grades yourself. It accepts any student ID and password. Use a separate config folder so your real setup is not touched:
+
+```bash
+go run ./demo/server &                              # fake PROGRES on 127.0.0.1:8765
+export AFFICHAW_API_URL=http://127.0.0.1:8765 HOME=$(mktemp -d)
+affichaw                                            # any ID/password, set up notifications, Ctrl+C
+affichaw once                                       # baseline: nothing published yet
+curl -X POST http://127.0.0.1:8765/publish          # a teacher publishes a grade
+affichaw once                                       # you get the notification
+```
+
+`curl http://127.0.0.1:8765/` lists the fake grades, `curl -X POST http://127.0.0.1:8765/reset` starts over.
+
 ## Privacy & security
 
 - Your password is stored in the **OS keychain** (macOS Keychain, Windows Credential Manager, Linux Secret Service), never in a plain file. It is sent only to PROGRES (`progres.mesrs.dz` / `api-webetu.mesrs.dz`).
