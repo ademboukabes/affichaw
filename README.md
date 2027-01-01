@@ -38,11 +38,44 @@ On Xiaomi, Oppo, Realme or Samsung phones, turn off battery optimization for ntf
 
 ## Install
 
+### Download (no Go needed)
+
+Copy the lines for your system into a terminal. They download the latest release and put the `affichaw` program in the current folder.
+
+**macOS (Apple Silicon: M1, M2, M3...)**
+
+```bash
+curl -fsSL https://github.com/ademboukabes/affichaw/releases/latest/download/affichaw_darwin_arm64.tar.gz | tar xz affichaw
+xattr -d com.apple.quarantine affichaw 2>/dev/null
+sudo mv affichaw /usr/local/bin/
+affichaw
+```
+
+**macOS (Intel)**: same, with `affichaw_darwin_amd64.tar.gz`.
+
+The `xattr` line is needed once: the binary is not signed, so macOS would otherwise block it.
+
+**Linux (x86-64)**
+
+```bash
+curl -fsSL https://github.com/ademboukabes/affichaw/releases/latest/download/affichaw_linux_amd64.tar.gz | tar xz affichaw
+sudo mv affichaw /usr/local/bin/
+affichaw
+```
+
+For ARM64 (Raspberry Pi...), use `affichaw_linux_arm64.tar.gz`.
+
+**Windows**
+
+Download [affichaw_windows_amd64.zip](https://github.com/ademboukabes/affichaw/releases/latest/download/affichaw_windows_amd64.zip), extract it, then run `affichaw.exe` from a terminal (PowerShell or Windows Terminal). If SmartScreen warns you, click *More info*, then *Run anyway*: the binary is not signed.
+
+Each [release](https://github.com/ademboukabes/affichaw/releases/latest) also has a `checksums.txt` file to verify your download.
+
+### With Go
+
 ```bash
 go install github.com/ademboukabes/affichaw/cmd/affichaw@latest
 ```
-
-Or download a binary from the [releases](https://github.com/ademboukabes/affichaw/releases/latest).
 
 ## Usage
 
