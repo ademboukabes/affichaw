@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,8 +58,24 @@ func New() *Client {
 	}
 	return &Client{
 		http:  &http.Client{Timeout: 25 * time.Second, Transport: tr},
-		hosts: defaultHosts,
+		hosts: hostsFromEnv(),
 	}
+}
+
+// hostsFromEnv returns the PROGRES hosts, or the comma-separated list in
+// AFFICHAW_API_URL when set. That variable is for testing against a fake
+// server such as demo/server.
+func hostsFromEnv() []string {
+	var hosts []string
+	for _, h := range strings.Split(os.Getenv("AFFICHAW_API_URL"), ",") {
+		if h = strings.TrimRight(strings.TrimSpace(h), "/"); h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	if len(hosts) == 0 {
+		return defaultHosts
+	}
+	return hosts
 }
 
 // NewWithHosts returns a client that talks to other hosts, such as a local
