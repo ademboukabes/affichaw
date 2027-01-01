@@ -27,7 +27,9 @@ const (
 	kindAnnual = "annual"
 )
 
-// Snapshot maps an item key ("exam|Graph Theory") to its value.
+// Snapshot maps an item key to its value. A key is "kind|label" or
+// "kind|label|id": the optional id tells apart two subjects with the same
+// name (in two semesters) and is never shown.
 type Snapshot map[string]string
 
 // Change is one item that appeared or whose value changed.
@@ -35,57 +37,135 @@ type Change struct {
 	Kind, Label, Old, New string
 }
 
-// Fetch reads every grade of an enrollment that is already published.
-func Fetch(c *progres.Client, dia int) (Snapshot, error) {
-	s := Snapshot{}
+// Sources are the PROGRES pages affichaw reads. Each is watched on its own,
+// so one failing page does not hide grades from the others.
+const (
+	srcExams    = "exams"
+	srcCC       = "cc"
+	srcSemester = "semester"
+	srcAnnual   = "annual"
+)
 
-	exams, err := c.ExamGrades(dia)
-	if err != nil {
-		return nil, err
+var sourceNames = map[string]string{
+	srcExams:    "exam grades",
+	srcCC:       "continuous assessment",
+	srcSemester: "semester reports",
+	srcAnnual:   "annual report",
+}
+
+// sourceOf returns the page a kind of item comes from.
+func sourceOf(kind string) string {
+	switch kind {
+	case kindExam, kindMakeup:
+		return srcExams
+	case kindCC:
+		return srcCC
+	case kindSem:
+		return srcSemester
 	}
-	for _, n := range exams {
-		if n.Note == nil {
+	return srcAnnual
+}
+
+// Result is what one poll could read.
+type Result struct {
+	Snapshot Snapshot
+	Failed   map[string]error // source -> error, for pages that failed
+}
+
+// keyMaker builds unique snapshot keys.
+type keyMaker map[string]int
+
+// key returns the key of a subject. The semester name, when PROGRES gives
+// one, is part of the label; a semester id only goes in the hidden part.
+// Without either, a second subject with the same name gets " #2".
+func (k keyMaker) key(kind, subject string, p progres.Period) string {
+	label := subject
+	if name := p.PeriodName(); name != "" {
+		label += " (" + name + ")"
+	}
+	base := kind + "|" + label
+	if id := p.PeriodID(); id != "" {
+		base += "|" + id
+	}
+	k[base]++
+	if n := k[base]; n > 1 {
+		return fmt.Sprintf("%s|#%d", base, n)
+	}
+	return base
+}
+
+// Fetch reads every grade of an enrollment that is already published. It
+// fails only when no page could be read, or when the session or the network
+// is the problem; other failures are listed in Result.Failed.
+func Fetch(c *progres.Client, dia int) (Result, error) {
+	r := Result{Snapshot: Snapshot{}, Failed: map[string]error{}}
+	s := r.Snapshot
+	keys := keyMaker{}
+
+	fetchers := []struct {
+		src string
+		fn  func() error
+	}{
+		{srcExams, func() error {
+			exams, err := c.ExamGrades(dia)
+			for _, n := range exams {
+				kind := kindExam
+				if n.IsMakeup() {
+					kind = kindMakeup
+				}
+				k := keys.key(kind, n.Subject, n.Period) // also for null grades, so numbering stays stable
+				if n.Note != nil {
+					s[k] = fmtGrade(*n.Note)
+				}
+			}
+			return err
+		}},
+		{srcCC, func() error {
+			ccs, err := c.CCGrades(dia)
+			for _, n := range ccs {
+				k := keys.key(kindCC, n.Subject, n.Period)
+				if n.Note != nil {
+					s[k] = fmtGrade(*n.Note)
+				}
+			}
+			return err
+		}},
+		{srcSemester, func() error {
+			bilans, err := c.SemesterReports(dia)
+			for _, b := range bilans {
+				if b.Average != nil && *b.Average > 0 {
+					s[kindSem+"|"+b.Semester] = fmtGrade(*b.Average)
+				}
+			}
+			return err
+		}},
+		{srcAnnual, func() error {
+			an, err := c.AnnualReport(dia)
+			if an != nil && (an.Decision != "" || (an.Average != nil && *an.Average > 0)) {
+				v := an.Decision
+				if an.Average != nil && *an.Average > 0 {
+					v = strings.TrimSpace(fmtGrade(*an.Average) + " " + v)
+				}
+				s[kindAnnual+"|Annual report"] = v
+			}
+			return err
+		}},
+	}
+
+	for _, f := range fetchers {
+		err := f.fn()
+		if err == nil {
 			continue
 		}
-		kind := kindExam
-		if n.IsMakeup() {
-			kind = kindMakeup
+		if errors.Is(err, progres.ErrUnauthorized) || errors.Is(err, progres.ErrNetwork) {
+			return Result{}, err
 		}
-		s[kind+"|"+n.Subject] = fmtGrade(*n.Note)
+		r.Failed[f.src] = err
 	}
-
-	ccs, err := c.CCGrades(dia)
-	if err != nil {
-		return nil, err
+	if len(r.Failed) == len(fetchers) {
+		return Result{}, r.Failed[srcExams]
 	}
-	for _, n := range ccs {
-		if n.Note != nil {
-			s[kindCC+"|"+n.Subject] = fmtGrade(*n.Note)
-		}
-	}
-
-	bilans, err := c.SemesterReports(dia)
-	if err != nil {
-		return nil, err
-	}
-	for _, b := range bilans {
-		if b.Average != nil && *b.Average > 0 {
-			s[kindSem+"|"+b.Semester] = fmtGrade(*b.Average)
-		}
-	}
-
-	an, err := c.AnnualReport(dia)
-	if err != nil {
-		return nil, err
-	}
-	if an != nil && (an.Decision != "" || (an.Average != nil && *an.Average > 0)) {
-		v := an.Decision
-		if an.Average != nil && *an.Average > 0 {
-			v = strings.TrimSpace(fmtGrade(*an.Average) + " " + v)
-		}
-		s[kindAnnual+"|Annual report"] = v
-	}
-	return s, nil
+	return r, nil
 }
 
 func fmtGrade(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
@@ -97,7 +177,8 @@ func Diff(prev, cur Snapshot) []Change {
 		if old, ok := prev[k]; ok && old == v {
 			continue
 		}
-		kind, label, _ := strings.Cut(k, "|")
+		kind, rest, _ := strings.Cut(k, "|")
+		label, _, _ := strings.Cut(rest, "|")
 		out = append(out, Change{Kind: kind, Label: label, Old: prev[k], New: v})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind+out[i].Label < out[j].Kind+out[j].Label })
@@ -228,27 +309,48 @@ func (w *Watcher) Check() (changes []Change, err error) {
 	if err != nil {
 		return nil, err
 	}
-	cur, err := Fetch(w.Client, dia.ID)
+	res, err := Fetch(w.Client, dia.ID)
 	if err != nil {
 		return nil, err
 	}
+	cur := res.Snapshot
 
 	st, err := store.LoadState()
 	if err != nil {
 		return nil, err
 	}
-	first := st.Version != store.StateVersion || st.EnrollmentID != dia.ID || st.Snapshot == nil
-	if first {
-		w.Log.Printf("Baseline saved for %s %s (%s): %d grade(s) already published. "+
-			"You will be notified of new ones.", dia.Level, dia.Specialty, dia.AcademicYear, len(cur))
-	} else {
-		changes = Diff(Snapshot(st.Snapshot), cur)
-		// Keep items that vanished (the server sometimes hides grades for a
-		// while): if they come back unchanged, no second alert.
-		for k, v := range st.Snapshot {
-			if _, ok := cur[k]; !ok {
-				cur[k] = v
-			}
+	prev := Snapshot(st.Snapshot)
+	baselined := st.Baselined
+	if st.Version != store.StateVersion || st.EnrollmentID != dia.ID || st.Snapshot == nil || baselined == nil {
+		prev, baselined = Snapshot{}, map[string]bool{}
+		w.Log.Printf("Watching %s %s (%s).", dia.Level, dia.Specialty, dia.AcademicYear)
+	}
+
+	// Only report pages that were already read once: the first successful
+	// read of a page records what is there without alerting.
+	for _, c := range Diff(prev, cur) {
+		if baselined[sourceOf(c.Kind)] {
+			changes = append(changes, c)
+		}
+	}
+	var failed []string
+	for _, src := range []string{srcExams, srcCC, srcSemester, srcAnnual} {
+		if e, ok := res.Failed[src]; ok {
+			failed = append(failed, sourceNames[src])
+			w.Log.Printf("warning: cannot read %s: %v", sourceNames[src], e)
+			continue
+		}
+		if !baselined[src] {
+			baselined[src] = true
+			w.Log.Printf("Baseline saved for %s: %d item(s) already published. You will be notified of new ones.",
+				sourceNames[src], countSource(cur, src))
+		}
+	}
+	// Keep items that vanished or whose page failed: if they come back
+	// unchanged, no second alert.
+	for k, v := range prev {
+		if _, ok := cur[k]; !ok {
+			cur[k] = v
 		}
 	}
 
@@ -261,17 +363,33 @@ func (w *Watcher) Check() (changes []Change, err error) {
 	}
 	now := time.Now()
 	st.Status.LastCheck, st.Status.LastError = now, ""
+	st.Status.Warning = ""
+	if len(failed) > 0 {
+		st.Status.Warning = "could not read " + strings.Join(failed, ", ")
+	}
 	if len(changes) > 0 {
 		st.Status.LastNew, st.Status.LastNewAt = nil, now
 		for _, c := range changes {
 			st.Status.LastNew = append(st.Status.LastNew, c.String())
 		}
 	}
-	st.Version, st.EnrollmentID, st.Snapshot = store.StateVersion, dia.ID, cur
+	st.Version, st.EnrollmentID, st.Snapshot, st.Baselined = store.StateVersion, dia.ID, cur, baselined
 	if err := store.SaveState(st); err != nil {
 		return changes, err
 	}
 	return changes, nil
+}
+
+// countSource counts the items of a snapshot that come from src.
+func countSource(s Snapshot, src string) int {
+	n := 0
+	for k := range s {
+		kind, _, _ := strings.Cut(k, "|")
+		if sourceOf(kind) == src {
+			n++
+		}
+	}
+	return n
 }
 
 // enrollmentTTL is how long the current enrollment is reused before asking

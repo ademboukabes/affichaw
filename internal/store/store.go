@@ -36,20 +36,24 @@ type Config struct {
 // StateVersion changes when the snapshot keys change. A state saved with
 // another version is ignored, so the next check records a new baseline
 // instead of reporting every grade as new.
-const StateVersion = 1
+const StateVersion = 2
 
 // State is the last snapshot of published grades, per enrollment.
 type State struct {
 	Version      int               `json:"version"`
 	EnrollmentID int               `json:"enrollment_id"`
 	Snapshot     map[string]string `json:"snapshot"`
-	Status       Status            `json:"status"`
+	// Baselined lists the pages (exams, cc, semester, annual) read at least
+	// once. Items of a page read for the first time are not alerted.
+	Baselined map[string]bool `json:"baselined,omitempty"`
+	Status    Status          `json:"status"`
 }
 
 // Status describes the watcher's recent activity, for 'affichaw status'.
 type Status struct {
 	LastCheck time.Time `json:"last_check,omitzero"`
 	LastError string    `json:"last_error,omitempty"`
+	Warning   string    `json:"warning,omitempty"`   // pages that failed in the last check
 	NextCheck time.Time `json:"next_check,omitzero"` // zero: not scheduled
 	LastNew   []string  `json:"last_new,omitempty"`  // grades of the last alert
 	LastNewAt time.Time `json:"last_new_at,omitzero"`

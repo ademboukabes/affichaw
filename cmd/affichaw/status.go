@@ -41,6 +41,8 @@ func renderStatus(out io.Writer, cfg store.Config, st store.State, svc, channels
 		row("Last check", "never")
 	case s.LastError != "":
 		row("Last check", fmt.Sprintf("%s, failed: %s", when(s.LastCheck, now), s.LastError))
+	case s.Warning != "":
+		row("Last check", when(s.LastCheck, now)+", OK but "+s.Warning)
 	default:
 		row("Last check", when(s.LastCheck, now)+", OK")
 	}
