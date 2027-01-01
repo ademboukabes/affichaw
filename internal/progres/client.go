@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,6 +59,14 @@ func New() *Client {
 		http:  &http.Client{Timeout: 25 * time.Second, Transport: tr},
 		hosts: defaultHosts,
 	}
+}
+
+// NewWithHosts returns a client that talks to other hosts, such as a local
+// fake server in tests.
+func NewWithHosts(hosts ...string) *Client {
+	c := New()
+	c.hosts = hosts
+	return c
 }
 
 // UUID returns the student's uuid, read from the token.
@@ -223,6 +232,7 @@ type Enrollment struct {
 
 // ExamGrade is an exam grade. Note is nil until the grade is entered.
 type ExamGrade struct {
+	Period
 	Subject        string   `json:"mcLibelleFr"`
 	Note           *float64 `json:"noteExamen"`
 	Coefficient    float64  `json:"rattachementMcCoefficient"`
@@ -235,8 +245,37 @@ func (n ExamGrade) IsMakeup() bool {
 	return strings.Contains(strings.ToLower(n.Session), "ratt")
 }
 
+// Period tells which semester a grade belongs to. The official app reads
+// these field names, but which ones come with each grade is not documented:
+// all are optional.
+type Period struct {
+	PeriodLabel     string `json:"periodeLibelleFr"`
+	PeriodLongLabel string `json:"periodeLibelleLongLt"`
+	IDPeriode       *int64 `json:"idPeriode"`
+	PeriodeID       *int64 `json:"periodeId"`
+}
+
+// PeriodName returns a readable semester name ("Semestre 6"), or "".
+func (p Period) PeriodName() string {
+	if p.PeriodLabel != "" {
+		return p.PeriodLabel
+	}
+	return p.PeriodLongLabel
+}
+
+// PeriodID returns the semester id as text, or "".
+func (p Period) PeriodID() string {
+	for _, id := range []*int64{p.IDPeriode, p.PeriodeID} {
+		if id != nil {
+			return strconv.FormatInt(*id, 10)
+		}
+	}
+	return ""
+}
+
 // CCGrade is a continuous-assessment grade.
 type CCGrade struct {
+	Period
 	Subject string   `json:"mcLibelleFr"`
 	Note    *float64 `json:"noteCC"`
 }
