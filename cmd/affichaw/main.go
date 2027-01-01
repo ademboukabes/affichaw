@@ -45,8 +45,25 @@ func main() {
 	cmd := flag.Arg(0)
 	if err := dispatch(cmd); err != nil {
 		fmt.Fprintln(os.Stderr, "❌", err)
-		os.Exit(1)
+		os.Exit(exitCode(cmd, err))
 	}
+}
+
+// exitCode is 1 for errors, except when the background service ("run") stops
+// on bad credentials: it then exits 0, because launchd and systemd restart a
+// failed service every minute, which would retry the wrong password until
+// PROGRES locks the account.
+func exitCode(cmd string, err error) int {
+	if cmd == "run" && isFatal(err) {
+		fmt.Fprintln(os.Stderr, "affichaw s'arrête sans redémarrer : corrige avec « affichaw setup » puis « affichaw install ».")
+		return 0
+	}
+	return 1
+}
+
+// isFatal reports errors that retrying cannot fix.
+func isFatal(err error) bool {
+	return errors.Is(err, progres.ErrBadCredentials) || errors.Is(err, progres.ErrMFA)
 }
 
 func dispatch(cmd string) error {
