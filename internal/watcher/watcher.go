@@ -301,10 +301,39 @@ func (w *Watcher) Run(ctx context.Context) error {
 		// ±20 % jitter so that many students do not hit the server together.
 		wait = time.Duration(float64(wait) * (0.8 + 0.4*rand.Float64()))
 		w.Log.Printf("Prochaine vérification vers %s.", time.Now().Add(wait).Format("15:04"))
+		woke, ok := sleepWall(ctx, wait, 30*time.Second, time.Now)
+		if !ok {
+			return nil
+		}
+		if woke {
+			w.Log.Printf("💤 Sortie de veille détectée, vérification immédiate.")
+		}
+	}
+}
+
+// sleepWall waits d of wall-clock time, checking every tick. Go timers count
+// monotonic time, which stops while the computer sleeps, so a plain timer
+// would fire up to d after waking. It returns woke=true as soon as a jump in
+// the wall clock shows that the machine was asleep, and ok=false when ctx is
+// cancelled.
+func sleepWall(ctx context.Context, d, tick time.Duration, now func() time.Time) (woke, ok bool) {
+	last := now().Round(0) // Round(0) drops the monotonic reading
+	deadline := last.Add(d)
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for {
 		select {
 		case <-ctx.Done():
-			return nil
-		case <-time.After(wait):
+			return false, false
+		case <-t.C:
 		}
+		n := now().Round(0)
+		if n.Sub(last) > tick+time.Minute {
+			return true, true
+		}
+		if !n.Before(deadline) {
+			return false, true
+		}
+		last = n
 	}
 }
