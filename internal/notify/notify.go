@@ -84,13 +84,19 @@ $x = $t.GetElementsByTagName('text')
 $x.Item(0).AppendChild($t.CreateTextNode($env:AFW_TITLE)) > $null
 $x.Item(1).AppendChild($t.CreateTextNode($env:AFW_BODY)) > $null
 $n = [Windows.UI.Notifications.ToastNotification]::new($t)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('affichaw').Show($n)`
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:AFW_APPID).Show($n)`
 		cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
-		cmd.Env = append(cmd.Environ(), "AFW_TITLE="+m.Title, "AFW_BODY="+m.Body)
+		// Windows only shows toasts from registered apps. affichaw is not
+		// one, so the toast is sent under PowerShell's own app id.
+		cmd.Env = append(cmd.Environ(), "AFW_TITLE="+m.Title, "AFW_BODY="+m.Body, "AFW_APPID="+powershellAppID)
 		return cmd.Run()
 	}
 	return errors.New("unsupported operating system")
 }
+
+// powershellAppID is the AppUserModelID of Windows PowerShell, registered on
+// every Windows 10 and 11 install.
+const powershellAppID = `{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe`
 
 // appleQuote makes an AppleScript string literal.
 func appleQuote(s string) string {
