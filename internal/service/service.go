@@ -31,8 +31,8 @@ func paths() (unit, logFile string, err error) {
 	case "linux":
 		unit = filepath.Join(home, ".config", "systemd", "user", "affichaw.service")
 	default:
-		return "", "", errors.New("installation automatique disponible sur macOS et Linux seulement. " +
-			"Sous Windows : Planificateur de tâches → « À l'ouverture de session » → affichaw.exe")
+		return "", "", errors.New("automatic install is only available on macOS and Linux. " +
+			"On Windows, use Task Scheduler: trigger 'At log on', action 'affichaw.exe run'")
 	}
 	return unit, logFile, nil
 }

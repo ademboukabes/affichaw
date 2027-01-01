@@ -24,9 +24,9 @@ var in = bufio.NewReader(os.Stdin)
 
 func ask(prompt, def string) string {
 	if def != "" {
-		fmt.Printf("%s [%s] : ", prompt, def)
+		fmt.Printf("%s [%s]: ", prompt, def)
 	} else {
-		fmt.Printf("%s : ", prompt)
+		fmt.Printf("%s: ", prompt)
 	}
 	line, _ := in.ReadString('\n')
 	line = strings.TrimSpace(line)
@@ -37,20 +37,20 @@ func ask(prompt, def string) string {
 }
 
 func yes(prompt string, def bool) bool {
-	d := "O/n"
+	d := "Y/n"
 	if !def {
-		d = "o/N"
+		d = "y/N"
 	}
 	a := strings.ToLower(ask(prompt+" ("+d+")", ""))
 	if a == "" {
 		return def
 	}
-	return strings.HasPrefix(a, "o") || strings.HasPrefix(a, "y")
+	return strings.HasPrefix(a, "y")
 }
 
 // AskPassword reads a password without echoing it.
 func AskPassword(prompt string) (string, error) {
-	fmt.Print(prompt + " : ")
+	fmt.Print(prompt + ": ")
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		line, err := in.ReadString('\n')
 		return strings.TrimSpace(line), err
@@ -62,59 +62,54 @@ func AskPassword(prompt string) (string, error) {
 
 // Run asks everything and returns the saved config and the password.
 func Run() (store.Config, string, error) {
-	fmt.Println(`
-   ┌─────────────────────────────────────────────┐
-   │  affichaw · "ils ont affiché ?"             │
-   │  Surveille PROGRES et te notifie dès qu'une │
-   │  note est affichée.                         │
-   └─────────────────────────────────────────────┘`)
+	fmt.Println("affichaw setup: watch PROGRES and get notified when a grade is published.")
 	cfg := store.Config{IntervalMinutes: 15, ShowGrades: true}
 
 	// 1. Credentials, checked right away.
 	var password string
 	client := progres.New()
 	for {
-		cfg.Matricule = ask("\nMatricule", cfg.Matricule)
+		cfg.Matricule = ask("\nStudent ID (matricule)", cfg.Matricule)
 		var err error
-		if password, err = AskPassword("Mot de passe PROGRES"); err != nil {
+		if password, err = AskPassword("PROGRES password"); err != nil {
 			return cfg, "", err
 		}
-		fmt.Print("Connexion à PROGRES… ")
+		fmt.Print("Logging in to PROGRES... ")
 		err = client.Login(cfg.Matricule, password)
 		if err == nil {
 			break
 		}
-		fmt.Println("❌", err)
+		fmt.Println("failed:", err)
 		if errors.Is(err, progres.ErrMFA) {
 			return cfg, "", err
 		}
 	}
 	if dia, err := client.CurrentDia(); err == nil {
-		fmt.Printf("✅ Salut %s %s · %s %s (%s)\n", dia.Prenom, dia.Nom, dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode)
+		fmt.Printf("OK. Hello %s %s - %s %s (%s)\n", dia.Prenom, dia.Nom, dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode)
 	} else {
-		fmt.Println("✅ connecté")
+		fmt.Println("OK")
 	}
 
-	fmt.Println("\nLe mot de passe est nécessaire pour se reconnecter (le token PROGRES expire après 24 h).")
-	if yes("Le garder dans le trousseau sécurisé du système (Keychain / Credential Manager / Secret Service) ?", true) {
+	fmt.Println("\nThe password is needed to log in again (the PROGRES token expires after 24 hours).")
+	if yes("Store it in the system keychain (Keychain / Credential Manager / Secret Service)?", true) {
 		if err := store.SavePassword(cfg.Matricule, password); err != nil {
-			fmt.Println("⚠️  Trousseau indisponible :", err)
-			fmt.Println("   Il sera demandé à chaque lancement (ou mets-le dans AFFICHAW_PASSWORD).")
+			fmt.Println("Keychain unavailable:", err)
+			fmt.Println("It will be asked at every start (or set AFFICHAW_PASSWORD).")
 		} else {
-			fmt.Println("🔐 Enregistré dans le trousseau.")
+			fmt.Println("Saved in the keychain.")
 		}
 	}
 
 	// 2. Notifications.
 	if notify.DesktopAvailable() {
-		cfg.Desktop = yes("\nNotifications sur cet ordinateur ?", true)
+		cfg.Desktop = yes("\nShow notifications on this computer?", true)
 	}
 	fmt.Println(`
-Notifications sur ton téléphone :
-  1) ntfy      (recommandé · aucun compte, appli gratuite Android/iOS, 1 minute)
-  2) Telegram  (via ton propre bot, créé avec @BotFather)
-  3) non merci`)
-	switch ask("Choix", "1") {
+Notifications on your phone:
+  1) ntfy      (recommended: no account, free Android/iOS app, 1 minute)
+  2) Telegram  (through your own bot, created with @BotFather)
+  3) no thanks`)
+	switch ask("Choice", "1") {
 	case "1":
 		setupNtfy(&cfg)
 	case "2":
@@ -122,21 +117,21 @@ Notifications sur ton téléphone :
 	}
 
 	// 3. Preferences.
-	cfg.ShowGrades = yes("\nAfficher la note dans la notification (sinon juste la matière) ?", true)
+	cfg.ShowGrades = yes("\nShow the grade in notifications (otherwise only the subject)?", true)
 	for {
-		n, err := strconv.Atoi(ask("Vérifier toutes les combien de minutes (min. 5)", "15"))
+		n, err := strconv.Atoi(ask("Check every how many minutes (min. 5)", "15"))
 		if err == nil && n >= 5 {
 			cfg.IntervalMinutes = n
 			break
 		}
-		fmt.Println("Donne un nombre ≥ 5 (pour ne pas surcharger PROGRES).")
+		fmt.Println("Enter a number of at least 5 (to avoid overloading PROGRES).")
 	}
 
 	if err := store.SaveConfig(cfg); err != nil {
 		return cfg, "", err
 	}
 	d, _ := store.Dir()
-	fmt.Printf("\n✅ Configuration enregistrée dans %s\n", d)
+	fmt.Printf("\nConfiguration saved in %s\n", d)
 	return cfg, password, nil
 }
 
@@ -146,22 +141,22 @@ func setupNtfy(cfg *store.Config) {
 	n := notify.Ntfy{Server: "https://ntfy.sh", Topic: "affichaw-" + hex.EncodeToString(b)}
 
 	fmt.Println(`
-1. Installe l'appli « ntfy » (Play Store / App Store / F-Droid).
-2. Appuie sur « + » et abonne-toi à ce sujet (ou scanne le QR code) :`)
+1. Install the "ntfy" app (Play Store / App Store / F-Droid).
+2. Tap "+" and subscribe to this topic (or scan the QR code):`)
 	fmt.Printf("\n   %s\n\n", n.SubscribeURL())
 	if qr, err := qrcode.New(n.SubscribeURL(), qrcode.Low); err == nil {
 		fmt.Println(qr.ToSmallString(false))
 	}
-	fmt.Println("   Le nom du sujet est aléatoire : garde-le pour toi, c'est ce qui le rend privé.")
-	ask("\nAppuie sur Entrée une fois abonné(e)", "")
+	fmt.Println("   The topic name is random: keep it to yourself, that is what keeps it private.")
+	ask("\nPress Enter once subscribed", "")
 	for {
-		if err := n.Send(notify.Message{Title: "affichaw ✅", Body: "Test réussi ! Tu recevras tes notes ici."}); err != nil {
-			fmt.Println("❌ envoi impossible :", err)
+		if err := n.Send(notify.Message{Title: "affichaw", Body: "Test successful. Your grades will arrive here."}); err != nil {
+			fmt.Println("sending failed:", err)
 		}
-		if yes("Tu as reçu la notification de test ?", true) {
+		if yes("Did you receive the test notification?", true) {
 			break
 		}
-		if !yes("Réessayer ?", true) {
+		if !yes("Try again?", true) {
 			break
 		}
 	}
@@ -170,33 +165,33 @@ func setupNtfy(cfg *store.Config) {
 
 func setupTelegram(cfg *store.Config) {
 	fmt.Println(`
-1. Sur Telegram, ouvre @BotFather, envoie /newbot et suis les étapes.
-2. Copie le token qu'il te donne (ressemble à 123456:ABC-…).`)
+1. On Telegram, open @BotFather, send /newbot and follow the steps.
+2. Copy the token it gives you (it looks like 123456:ABC-...).`)
 	for {
-		tok, _ := AskPassword("Token du bot")
+		tok, _ := AskPassword("Bot token")
 		t := notify.Telegram{Token: tok}
 		name, err := t.BotName()
 		if err != nil {
-			fmt.Println("❌", err)
-			if !yes("Réessayer ?", true) {
+			fmt.Println("failed:", err)
+			if !yes("Try again?", true) {
 				return
 			}
 			continue
 		}
-		fmt.Printf("\n3. Ouvre https://t.me/%s et envoie-lui n'importe quel message (ex. /start).\n   J'attends… (2 min max)\n", name)
+		fmt.Printf("\n3. Open https://t.me/%s and send it any message (e.g. /start).\n   Waiting... (2 min max)\n", name)
 		id, err := t.WaitChatID(2 * time.Minute)
 		if err != nil {
-			fmt.Println("❌", err)
-			if !yes("Réessayer ?", true) {
+			fmt.Println("failed:", err)
+			if !yes("Try again?", true) {
 				return
 			}
 			continue
 		}
 		t.ChatID = id
-		if err := t.Send(notify.Message{Title: "affichaw ✅", Body: "Test réussi ! Tu recevras tes notes ici."}); err != nil {
-			fmt.Println("❌", err)
+		if err := t.Send(notify.Message{Title: "affichaw", Body: "Test successful. Your grades will arrive here."}); err != nil {
+			fmt.Println("failed:", err)
 		} else {
-			fmt.Println("✅ Message de test envoyé sur Telegram.")
+			fmt.Println("Test message sent on Telegram.")
 		}
 		cfg.TelegramToken, cfg.TelegramChatID = t.Token, t.ChatID
 		return

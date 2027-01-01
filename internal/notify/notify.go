@@ -51,7 +51,7 @@ func (m Multi) Send(msg Message) error {
 // Desktop shows a native notification on macOS, Linux or Windows.
 type Desktop struct{}
 
-func (Desktop) Name() string { return "bureau" }
+func (Desktop) Name() string { return "desktop" }
 
 // DesktopAvailable reports whether this machine can show desktop notifications.
 func DesktopAvailable() bool {
@@ -89,7 +89,7 @@ $n = [Windows.UI.Notifications.ToastNotification]::new($t)
 		cmd.Env = append(cmd.Environ(), "AFW_TITLE="+m.Title, "AFW_BODY="+m.Body)
 		return cmd.Run()
 	}
-	return errors.New("système non pris en charge")
+	return errors.New("unsupported operating system")
 }
 
 // appleQuote makes an AppleScript string literal.
@@ -121,7 +121,6 @@ func (n Ntfy) Send(m Message) error {
 		"title":    m.Title,
 		"message":  m.Body,
 		"priority": 5,
-		"tags":     []string{"mega"},
 	}
 	if m.URL != "" {
 		payload["click"] = m.URL
@@ -192,7 +191,7 @@ func (t Telegram) BotName() (string, error) {
 		} `json:"result"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || !r.OK {
-		return "", errors.New("token de bot invalide")
+		return "", errors.New("invalid bot token")
 	}
 	return r.Result.Username, nil
 }
@@ -232,7 +231,7 @@ func (t Telegram) WaitChatID(timeout time.Duration) (int64, error) {
 			}
 		}
 	}
-	return 0, errors.New("aucun message reçu par le bot")
+	return 0, errors.New("the bot received no message")
 }
 
 func escapeMarkdown(s string) string {

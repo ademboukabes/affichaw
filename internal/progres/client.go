@@ -24,15 +24,15 @@ const maxAttempts = 3
 
 var (
 	// ErrBadCredentials means the server refused the matricule/password.
-	ErrBadCredentials = errors.New("matricule ou mot de passe incorrect")
+	ErrBadCredentials = errors.New("wrong student ID or password")
 	// ErrNetwork means no PROGRES host could be reached (no answer at all).
-	ErrNetwork = errors.New("serveur PROGRES injoignable")
+	ErrNetwork = errors.New("cannot reach the PROGRES server")
 	// ErrUnauthorized means the token is no longer accepted.
-	ErrUnauthorized = errors.New("session expirée")
+	ErrUnauthorized = errors.New("session expired")
 	// ErrMFA means the account has two-factor authentication enabled, which
 	// affichaw cannot complete yet.
-	ErrMFA = errors.New("la double authentification (2FA) est activée sur ce compte : " +
-		"affichaw ne la gère pas encore. Désactive-la dans l'app PROGRES (Paramètres → 2FA) puis relance")
+	ErrMFA = errors.New("two-factor authentication (2FA) is enabled on this account, " +
+		"which affichaw does not support yet. Turn it off in the PROGRES app (Settings > 2FA) and try again")
 )
 
 // Client is a small PROGRES API client. It is safe for use by one goroutine.
@@ -95,7 +95,7 @@ func (c *Client) Login(matricule, password string) error {
 		}
 		return ErrBadCredentials
 	case resp.StatusCode != http.StatusOK:
-		return fmt.Errorf("le serveur PROGRES a répondu %d", resp.StatusCode)
+		return fmt.Errorf("the PROGRES server answered %d", resp.StatusCode)
 	}
 
 	var r struct {
@@ -106,7 +106,7 @@ func (c *Client) Login(matricule, password string) error {
 		if mentionsMFA(data) {
 			return ErrMFA
 		}
-		return errors.New("réponse de connexion inattendue (pas de token)")
+		return errors.New("unexpected login response (no token)")
 	}
 	uuid, exp, err := parseToken(r.Token)
 	if err != nil {
@@ -126,15 +126,15 @@ func mentionsMFA(body []byte) bool {
 func parseToken(tok string) (string, time.Time, error) {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
-		return "", time.Time{}, errors.New("token invalide")
+		return "", time.Time{}, errors.New("invalid token")
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("token invalide: %w", err)
+		return "", time.Time{}, fmt.Errorf("invalid token: %w", err)
 	}
 	var claims map[string]any
 	if err := json.Unmarshal(payload, &claims); err != nil {
-		return "", time.Time{}, fmt.Errorf("token invalide: %w", err)
+		return "", time.Time{}, fmt.Errorf("invalid token: %w", err)
 	}
 	var uuid string
 	for _, k := range []string{"uuid", "sub", "identifiant", "userId", "uid"} {
@@ -144,7 +144,7 @@ func parseToken(tok string) (string, time.Time, error) {
 		}
 	}
 	if uuid == "" {
-		return "", time.Time{}, errors.New("token sans uuid")
+		return "", time.Time{}, errors.New("token has no uuid")
 	}
 	var exp time.Time
 	if f, ok := claims["exp"].(float64); ok && f > 0 {
@@ -193,7 +193,7 @@ func (c *Client) get(path string, v any) error {
 		return ErrUnauthorized
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("GET %s: erreur %d", path, resp.StatusCode)
+		return fmt.Errorf("GET %s: error %d", path, resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
@@ -267,7 +267,7 @@ func (c *Client) CurrentDia() (Dia, error) {
 		return Dia{}, err
 	}
 	if len(dias) == 0 {
-		return Dia{}, errors.New("aucune inscription trouvée sur ce compte")
+		return Dia{}, errors.New("no enrollment found on this account")
 	}
 	sort.SliceStable(dias, func(i, j int) bool {
 		return dias[i].AnneeAcademiqueCode > dias[j].AnneeAcademiqueCode

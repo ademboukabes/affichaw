@@ -1,6 +1,6 @@
-<h1 align="center">affichaw 📢</h1>
+<h1 align="center">affichaw</h1>
 
-<p align="center"><b>« Affichaw ? »</b> Stop refreshing PROGRES every hour.<br>
+<p align="center"><b>"Affichaw?"</b> (Algerian for "did they post it?"). Stop refreshing PROGRES every hour.<br>
 affichaw watches your <b>PROGRES (WebEtu)</b> account and notifies you the moment a teacher publishes a grade.</p>
 
 ---
@@ -9,12 +9,14 @@ affichaw watches your <b>PROGRES (WebEtu)</b> account and notifies you the momen
 
 | Event | Notification |
 |---|---|
-| Exam grade published (regular session) | `Théorie des graphes · Examen : 16/20` |
-| Make-up (rattrapage) grade | `Analyse · Rattrapage : 11/20` |
-| Continuous assessment (TD/TP) | `Réseaux · TD/TP (CC) : 14/20` |
-| Semester average | `Semestre 5 · Moyenne : 12.48/20` |
-| Annual result / jury decision | `Bilan annuel · Résultat : 12.48 Admis(e)` |
-| A grade changed (after a recours) | `… : 13/20 (avant 11)` |
+| Exam grade published (regular session) | `Graph Theory - Exam: 16/20` |
+| Make-up (rattrapage) grade | `Analysis - Make-up exam: 11/20` |
+| Continuous assessment (TD/TP) | `Networks - Continuous assessment: 14/20` |
+| Semester average | `Semestre 5 - Average: 12.48/20` |
+| Annual result / jury decision | `Annual report - Result: 12.48 Admis(e)` |
+| A grade changed (after an appeal) | `...: 13/20 (was 11)` |
+
+Subject names come from PROGRES as they are, usually in French.
 
 On the first run affichaw records what is already published, so you only get alerts for **new** grades.
 
@@ -26,7 +28,7 @@ On the first run affichaw records what is already published, so you only get ale
 | **ntfy** (recommended for your phone) | install the free [ntfy app](https://ntfy.sh), scan the QR code that affichaw prints. No account. | yes, if affichaw runs on a server |
 | **Telegram** | create a bot with [@BotFather](https://t.me/BotFather), paste its token | yes, if affichaw runs on a server |
 
-The ntfy topic is a random name (`affichaw-3f9a…`). Anyone who knows it can read it, so keep it to yourself, or turn off *show grades* during setup to only receive the subject name.
+The ntfy topic is a random name (`affichaw-3f9a...`). Anyone who knows it can read it, so keep it to yourself, or turn off *show grades* during setup to only receive the subject name.
 
 ## Install
 
@@ -44,7 +46,7 @@ One command:
 affichaw
 ```
 
-The first time, it asks for your **matricule** and **password**, checks them against PROGRES, sets up notifications, then starts watching. After that, `affichaw` starts watching right away.
+The first time, it asks for your **student ID (matricule)** and **password**, checks them against PROGRES, sets up notifications, then starts watching. After that, `affichaw` starts watching right away.
 
 | Command | What it does |
 |---|---|
@@ -69,7 +71,7 @@ The first time, it asks for your **matricule** and **password**, checks them aga
 To get alerts on your phone while your laptop is off, run affichaw on any always-on machine. Run `affichaw setup` once in a terminal there, then:
 
 ```bash
-AFFICHAW_PASSWORD='…' affichaw run
+AFFICHAW_PASSWORD='...' affichaw run
 ```
 
 `AFFICHAW_PASSWORD` is only needed where there is no OS keychain.

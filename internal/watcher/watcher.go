@@ -27,7 +27,7 @@ const (
 	kindAnnuel = "annuel"
 )
 
-// Snapshot maps an item key ("exam|Théorie des graphes") to its value.
+// Snapshot maps an item key ("exam|Graph Theory") to its value.
 type Snapshot map[string]string
 
 // Change is one item that appeared or whose value changed.
@@ -107,39 +107,39 @@ func Diff(prev, cur Snapshot) []Change {
 func kindName(k string) string {
 	switch k {
 	case kindExam:
-		return "Examen"
+		return "Exam"
 	case kindRatt:
-		return "Rattrapage"
+		return "Make-up exam"
 	case kindCC:
-		return "TD/TP (CC)"
+		return "Continuous assessment"
 	case kindSem:
-		return "Moyenne"
+		return "Average"
 	case kindAnnuel:
-		return "Résultat"
+		return "Result"
 	}
 	return k
 }
 
 // Message turns changes into one notification.
 func Message(changes []Change, showGrades bool) notify.Message {
-	title := "📢 Affichaw ! Nouvelle note sur PROGRES"
+	title := "affichaw: new grade on PROGRES"
 	if len(changes) > 1 {
-		title = fmt.Sprintf("📢 Affichaw ! %d nouvelles notes sur PROGRES", len(changes))
+		title = fmt.Sprintf("affichaw: %d new grades on PROGRES", len(changes))
 	}
 	var lines []string
 	for _, c := range changes {
-		line := fmt.Sprintf("%s · %s", c.Label, kindName(c.Kind))
+		line := fmt.Sprintf("%s - %s", c.Label, kindName(c.Kind))
 		if showGrades {
 			val := c.New
 			if c.Kind != kindAnnuel {
 				val += "/20"
 			}
-			line += " : " + val
+			line += ": " + val
 			if c.Old != "" {
-				line += " (avant " + c.Old + ")"
+				line += " (was " + c.Old + ")"
 			}
 		} else if c.Old != "" {
-			line += " (modifiée)"
+			line += " (changed)"
 		}
 		lines = append(lines, line)
 	}
@@ -188,7 +188,7 @@ func (w *Watcher) waitOnline(ctx context.Context) bool {
 	if poll == 0 {
 		poll = time.Minute
 	}
-	w.Log.Printf("📴 Pas de connexion internet. Je revérifie dès qu'elle revient.")
+	w.Log.Printf("No internet connection. Will check again as soon as it is back.")
 	for !w.online() {
 		select {
 		case <-ctx.Done():
@@ -196,7 +196,7 @@ func (w *Watcher) waitOnline(ctx context.Context) bool {
 		case <-time.After(poll):
 		}
 	}
-	w.Log.Printf("📶 Connexion revenue, vérification immédiate.")
+	w.Log.Printf("Connection is back, checking now.")
 	return true
 }
 
@@ -234,8 +234,8 @@ func (w *Watcher) Check() ([]Change, error) {
 	first := st.DiaID != dia.ID || st.Snapshot == nil
 	var changes []Change
 	if first {
-		w.Log.Printf("Référence enregistrée pour %s %s (%s) : %d note(s) déjà affichée(s). "+
-			"Tu seras notifié(e) pour les prochaines.", dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode, len(cur))
+		w.Log.Printf("Baseline saved for %s %s (%s): %d grade(s) already published. "+
+			"You will be notified of new ones.", dia.CodeNiveau, dia.OfLlSpecialite, dia.AnneeAcademiqueCode, len(cur))
 	} else {
 		changes = Diff(Snapshot(st.Snapshot), cur)
 		// Keep items that vanished (the server sometimes hides grades for a
@@ -250,9 +250,9 @@ func (w *Watcher) Check() ([]Change, error) {
 	if len(changes) > 0 {
 		msg := Message(changes, w.Cfg.ShowGrades)
 		if err := w.Notifier.Send(msg); err != nil {
-			w.Log.Printf("⚠️  notification partiellement échouée : %v", err)
+			w.Log.Printf("warning: some notifications failed: %v", err)
 		}
-		w.Log.Printf("🔔 %s\n%s", msg.Title, indent(Message(changes, true).Body))
+		w.Log.Printf("%s\n%s", msg.Title, indent(Message(changes, true).Body))
 	}
 	if err := store.SaveState(store.State{DiaID: dia.ID, Snapshot: cur}); err != nil {
 		return changes, err
@@ -272,13 +272,13 @@ func (w *Watcher) Run(ctx context.Context) error {
 		wait := interval
 		switch {
 		case errors.Is(err, progres.ErrBadCredentials), errors.Is(err, progres.ErrMFA):
-			_ = w.Notifier.Send(notify.Message{Title: "⚠️ Affichaw arrêté", Body: err.Error()})
+			_ = w.Notifier.Send(notify.Message{Title: "affichaw stopped", Body: err.Error()})
 			return err
 		case errors.Is(err, progres.ErrUnauthorized) && !reauthed:
 			// Token rejected before its expiry: log in again right away, once.
 			reauthed = true
 			w.Client.ClearToken()
-			w.Log.Printf("Session refusée par PROGRES, reconnexion.")
+			w.Log.Printf("PROGRES rejected the session, logging in again.")
 			continue
 		case errors.Is(err, progres.ErrNetwork) && !w.online():
 			// Our own connection is down, not PROGRES: retry as soon as it
@@ -291,22 +291,22 @@ func (w *Watcher) Run(ctx context.Context) error {
 			failures++
 			// Back off when PROGRES is down, without hammering it.
 			wait = min(interval*time.Duration(1<<min(failures, 3))/2, 60*time.Minute)
-			w.Log.Printf("⚠️  %v (nouvel essai dans %s)", err, wait.Round(time.Second))
+			w.Log.Printf("error: %v (retrying in %s)", err, wait.Round(time.Second))
 		default:
 			failures, reauthed = 0, false
 			if len(changes) == 0 {
-				w.Log.Printf("Rien de nouveau.")
+				w.Log.Printf("Nothing new.")
 			}
 		}
 		// ±20 % jitter so that many students do not hit the server together.
 		wait = time.Duration(float64(wait) * (0.8 + 0.4*rand.Float64()))
-		w.Log.Printf("Prochaine vérification vers %s.", time.Now().Add(wait).Format("15:04"))
+		w.Log.Printf("Next check around %s.", time.Now().Add(wait).Format("15:04"))
 		woke, ok := sleepWall(ctx, wait, 30*time.Second, time.Now)
 		if !ok {
 			return nil
 		}
 		if woke {
-			w.Log.Printf("💤 Sortie de veille détectée, vérification immédiate.")
+			w.Log.Printf("Woke up from sleep, checking now.")
 		}
 	}
 }

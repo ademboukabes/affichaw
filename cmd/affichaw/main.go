@@ -23,20 +23,20 @@ import (
 
 var version = "dev"
 
-const usage = `affichaw: notifie dès qu'une note est affichée sur PROGRES.
+const usage = `affichaw: get notified as soon as a grade is published on PROGRES.
 
-Usage :
-  affichaw              configure au premier lancement, puis surveille
-  affichaw run          surveille (sans questions, pour un service)
-  affichaw once         vérifie une seule fois puis quitte
-  affichaw setup        refaire la configuration
-  affichaw test         envoyer une notification de test
-  affichaw install      lancer en arrière-plan à chaque démarrage (macOS/Linux)
-  affichaw uninstall    retirer le service d'arrière-plan
-  affichaw reset        tout effacer (config, historique, mot de passe)
+Usage:
+  affichaw              set up on first run, then watch
+  affichaw run          watch without asking anything (for a service)
+  affichaw once         check once and exit
+  affichaw setup        redo the setup
+  affichaw test         send a test notification
+  affichaw install      run in the background at every login (macOS/Linux)
+  affichaw uninstall    remove the background service
+  affichaw reset        delete everything (config, history, password)
   affichaw version
 
-Sans trousseau (serveur, Docker), donne le mot de passe via AFFICHAW_PASSWORD.
+Without a keychain (server, Docker), pass the password in AFFICHAW_PASSWORD.
 `
 
 func main() {
@@ -44,7 +44,7 @@ func main() {
 	flag.Parse()
 	cmd := flag.Arg(0)
 	if err := dispatch(cmd); err != nil {
-		fmt.Fprintln(os.Stderr, "❌", err)
+		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(exitCode(cmd, err))
 	}
 }
@@ -55,7 +55,7 @@ func main() {
 // PROGRES locks the account.
 func exitCode(cmd string, err error) int {
 	if cmd == "run" && isFatal(err) {
-		fmt.Fprintln(os.Stderr, "affichaw s'arrête sans redémarrer : corrige avec « affichaw setup » puis « affichaw install ».")
+		fmt.Fprintln(os.Stderr, "affichaw stopped and will not restart: fix it with 'affichaw setup', then 'affichaw install'.")
 		return 0
 	}
 	return 1
@@ -80,14 +80,14 @@ func dispatch(cmd string) error {
 		}
 		n := setup.Notifiers(cfg)
 		if len(n) == 0 {
-			return errors.New("aucune notification configurée : lance « affichaw setup »")
+			return errors.New("no notification channel configured: run 'affichaw setup'")
 		}
-		msg := watcher.Message([]watcher.Change{{Kind: "exam", Label: "Théorie des graphes", New: "16"}}, cfg.ShowGrades)
+		msg := watcher.Message([]watcher.Change{{Kind: "exam", Label: "Graph Theory", New: "16"}}, cfg.ShowGrades)
 		msg.Title = "[TEST] " + msg.Title
 		if err := n.Send(msg); err != nil {
 			return err
 		}
-		fmt.Println("✅ Notification de test envoyée.")
+		fmt.Println("Test notification sent.")
 		return nil
 	case "install":
 		if _, err := mustConfig(); err != nil {
@@ -97,14 +97,14 @@ func dispatch(cmd string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println("✅ affichaw tourne maintenant en arrière-plan et redémarrera avec ta session.")
-		fmt.Println("   Journal :", logFile)
+		fmt.Println("affichaw now runs in the background and starts again at every login.")
+		fmt.Println("Log:", logFile)
 		return nil
 	case "uninstall":
 		if err := service.Uninstall(); err != nil {
 			return err
 		}
-		fmt.Println("✅ Service retiré.")
+		fmt.Println("Service removed.")
 		return nil
 	case "reset":
 		cfg, _, _ := store.LoadConfig()
@@ -112,7 +112,7 @@ func dispatch(cmd string) error {
 		if err := store.Reset(cfg.Matricule); err != nil {
 			return err
 		}
-		fmt.Println("✅ Tout a été effacé.")
+		fmt.Println("Everything was deleted.")
 		return nil
 	case "version":
 		fmt.Println("affichaw", version)
@@ -121,7 +121,7 @@ func dispatch(cmd string) error {
 		fmt.Print(usage)
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q\n\n%s", cmd, usage)
+	return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 }
 
 func mustConfig() (store.Config, error) {
@@ -130,7 +130,7 @@ func mustConfig() (store.Config, error) {
 		return cfg, err
 	}
 	if !ok {
-		return cfg, errors.New("pas encore configuré : lance « affichaw » d'abord")
+		return cfg, errors.New("not set up yet: run 'affichaw' first")
 	}
 	return cfg, nil
 }
@@ -144,7 +144,7 @@ func watch(cmd string) error {
 	var password string
 	if !ok {
 		if !interactive || cmd == "run" {
-			return errors.New("pas encore configuré : lance « affichaw » dans un terminal")
+			return errors.New("not set up yet: run 'affichaw' in a terminal")
 		}
 		if cfg, password, err = setup.Run(); err != nil {
 			return err
@@ -154,9 +154,9 @@ func watch(cmd string) error {
 		password, err = store.LoadPassword(cfg.Matricule)
 		if err != nil {
 			if !interactive {
-				return errors.New("mot de passe introuvable (trousseau vide) : relance « affichaw setup » ou définis AFFICHAW_PASSWORD")
+				return errors.New("password not found in the keychain: run 'affichaw setup' again or set AFFICHAW_PASSWORD")
 			}
-			if password, err = setup.AskPassword("Mot de passe PROGRES pour " + cfg.Matricule); err != nil {
+			if password, err = setup.AskPassword("PROGRES password for " + cfg.Matricule); err != nil {
 				return err
 			}
 		}
@@ -167,7 +167,7 @@ func watch(cmd string) error {
 
 	notifiers := setup.Notifiers(cfg)
 	if len(notifiers) == 0 {
-		fmt.Println("⚠️  Aucune notification configurée : les nouvelles notes s'afficheront seulement ici.")
+		fmt.Println("warning: no notification channel configured, new grades will only be shown here.")
 	}
 	w := &watcher.Watcher{
 		Cfg:      cfg,
@@ -180,21 +180,21 @@ func watch(cmd string) error {
 	if cmd == "once" {
 		changes, err := w.Check()
 		if err == nil && len(changes) == 0 {
-			fmt.Println("Rien de nouveau.")
+			fmt.Println("Nothing new.")
 		}
 		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	w.Log.Printf("👀 affichaw surveille PROGRES pour %s toutes les ~%d min (%s). Ctrl+C pour arrêter.",
+	w.Log.Printf("affichaw is watching PROGRES for %s every ~%d min (%s). Press Ctrl+C to stop.",
 		cfg.Matricule, cfg.IntervalMinutes, names(notifiers))
 	return w.Run(ctx)
 }
 
 func names(m notify.Multi) string {
 	if len(m) == 0 {
-		return "terminal seulement"
+		return "terminal only"
 	}
 	s := ""
 	for i, n := range m {
