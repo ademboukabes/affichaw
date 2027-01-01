@@ -4,7 +4,7 @@
 
 <h1 align="center">affichaw</h1>
 
-<p align="center"><b>"Affichaw?"</b> (Algerian for "did they post it?"). Stop refreshing PROGRES every hour.<br>
+<p align="center"><b>"Affichaw?"</b> Stop refreshing PROGRES every hour.<br>
 affichaw watches your <b>PROGRES (WebEtu)</b> account and notifies you the moment a teacher publishes a grade.</p>
 
 ---
