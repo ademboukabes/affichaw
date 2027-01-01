@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/banner.jpg" alt="A rider with a lantern galloping through the night to spread the news" width="720">
+</p>
+
 <h1 align="center">affichaw</h1>
 
 <p align="center"><b>"Affichaw?"</b> (Algerian for "did they post it?"). Stop refreshing PROGRES every hour.<br>
