@@ -1,0 +1,5 @@
+/affichaw
+*.exe
+.DS_Store
+.env
+dist/
