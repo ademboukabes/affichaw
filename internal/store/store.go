@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -42,6 +43,16 @@ type State struct {
 	Version      int               `json:"version"`
 	EnrollmentID int               `json:"enrollment_id"`
 	Snapshot     map[string]string `json:"snapshot"`
+	Status       Status            `json:"status"`
+}
+
+// Status describes the watcher's recent activity, for 'affichaw status'.
+type Status struct {
+	LastCheck time.Time `json:"last_check,omitzero"`
+	LastError string    `json:"last_error,omitempty"`
+	NextCheck time.Time `json:"next_check,omitzero"` // zero: not scheduled
+	LastNew   []string  `json:"last_new,omitempty"`  // grades of the last alert
+	LastNewAt time.Time `json:"last_new_at,omitzero"`
 }
 
 // Dir returns the config directory, creating it when needed.
@@ -130,6 +141,16 @@ func LoadState() (State, error) {
 
 // SaveState writes the snapshot.
 func SaveState(s State) error { return writeJSON("state.json", s) }
+
+// UpdateStatus changes only the status part of the saved state.
+func UpdateStatus(f func(*Status)) error {
+	s, err := LoadState()
+	if err != nil {
+		return err
+	}
+	f(&s.Status)
+	return SaveState(s)
+}
 
 // Reset deletes every file and the stored password.
 func Reset(studentID string) error {

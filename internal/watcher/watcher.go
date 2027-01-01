@@ -104,6 +104,9 @@ func Diff(prev, cur Snapshot) []Change {
 	return out
 }
 
+// String names the item, e.g. "Graph Theory - Exam".
+func (c Change) String() string { return c.Label + " - " + kindName(c.Kind) }
+
 func kindName(k string) string {
 	switch k {
 	case kindExam:
@@ -128,7 +131,7 @@ func Message(changes []Change, showGrades bool) notify.Message {
 	}
 	var lines []string
 	for _, c := range changes {
-		line := fmt.Sprintf("%s - %s", c.Label, kindName(c.Kind))
+		line := c.String()
 		if showGrades {
 			val := c.New
 			if c.Kind != kindAnnual {
@@ -209,7 +212,12 @@ func (w *Watcher) ensureLogin() error {
 }
 
 // Check polls once. It returns the changes found, after saving them.
-func (w *Watcher) Check() ([]Change, error) {
+func (w *Watcher) Check() (changes []Change, err error) {
+	defer func() {
+		if err != nil {
+			w.status(func(s *store.Status) { s.LastCheck, s.LastError = time.Now(), err.Error() })
+		}
+	}()
 	if err := w.ensureLogin(); err != nil {
 		return nil, err
 	}
@@ -232,7 +240,6 @@ func (w *Watcher) Check() ([]Change, error) {
 		return nil, err
 	}
 	first := st.Version != store.StateVersion || st.EnrollmentID != dia.ID || st.Snapshot == nil
-	var changes []Change
 	if first {
 		w.Log.Printf("Baseline saved for %s %s (%s): %d grade(s) already published. "+
 			"You will be notified of new ones.", dia.Level, dia.Specialty, dia.AcademicYear, len(cur))
@@ -254,10 +261,27 @@ func (w *Watcher) Check() ([]Change, error) {
 		}
 		w.Log.Printf("%s\n%s", msg.Title, indent(Message(changes, true).Body))
 	}
-	if err := store.SaveState(store.State{Version: store.StateVersion, EnrollmentID: dia.ID, Snapshot: cur}); err != nil {
+	now := time.Now()
+	st.Status.LastCheck, st.Status.LastError = now, ""
+	if len(changes) > 0 {
+		st.Status.LastNew, st.Status.LastNewAt = nil, now
+		for _, c := range changes {
+			st.Status.LastNew = append(st.Status.LastNew, c.String())
+		}
+	}
+	st.Version, st.EnrollmentID, st.Snapshot = store.StateVersion, dia.ID, cur
+	if err := store.SaveState(st); err != nil {
 		return changes, err
 	}
 	return changes, nil
+}
+
+// status records activity for 'affichaw status'. A failure only gets logged:
+// it must not stop the watcher.
+func (w *Watcher) status(f func(*store.Status)) {
+	if err := store.UpdateStatus(f); err != nil {
+		w.Log.Printf("warning: cannot save status: %v", err)
+	}
 }
 
 func indent(s string) string { return "   " + strings.ReplaceAll(s, "\n", "\n   ") }
@@ -273,6 +297,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 		switch {
 		case errors.Is(err, progres.ErrBadCredentials), errors.Is(err, progres.ErrMFA):
 			_ = w.Notifier.Send(notify.Message{Title: "affichaw stopped", Body: err.Error()})
+			w.status(func(s *store.Status) { s.NextCheck = time.Time{} })
 			return err
 		case errors.Is(err, progres.ErrUnauthorized) && !reauthed:
 			// Token rejected before its expiry: log in again right away, once.
@@ -283,6 +308,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 		case errors.Is(err, progres.ErrNetwork) && !w.online():
 			// Our own connection is down, not PROGRES: retry as soon as it
 			// is back instead of backing off.
+			w.status(func(s *store.Status) { s.NextCheck = time.Time{} })
 			if !w.waitOnline(ctx) {
 				return nil
 			}
@@ -300,7 +326,9 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 		// +-20% jitter so that many students do not hit the server together.
 		wait = time.Duration(float64(wait) * (0.8 + 0.4*rand.Float64()))
-		w.Log.Printf("Next check around %s.", time.Now().Add(wait).Format("15:04"))
+		next := time.Now().Add(wait)
+		w.status(func(s *store.Status) { s.NextCheck = next })
+		w.Log.Printf("Next check around %s.", next.Format("15:04"))
 		woke, ok := sleepWall(ctx, wait, 30*time.Second, time.Now)
 		if !ok {
 			return nil
