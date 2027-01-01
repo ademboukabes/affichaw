@@ -56,6 +56,14 @@ The first time, it asks for your **matricule** and **password**, checks them aga
 | `affichaw setup` | redo the setup |
 | `affichaw reset` | delete everything: config, history, stored password |
 
+### Sleep, shutdown and lost connection
+
+- **Nothing is missed**: the last snapshot is saved on disk, so grades published while affichaw was stopped are notified at the next check.
+- **Sleep**: affichaw checks as soon as the computer wakes up.
+- **No internet**: it waits for the connection and checks as soon as it is back. If PROGRES itself is down, it retries less and less often (up to once an hour).
+- **Shutdown**: with `affichaw install` it starts again at login. Otherwise, run `affichaw` again.
+- **Wrong password** (changed on PROGRES): affichaw notifies you and stops for good instead of retrying, so your account does not get locked. Fix it with `affichaw setup`.
+
 ### Running on a server / Raspberry Pi
 
 To get alerts on your phone while your laptop is off, run affichaw on any always-on machine. Run `affichaw setup` once in a terminal there, then:
