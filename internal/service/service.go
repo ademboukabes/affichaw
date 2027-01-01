@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strings"
 
 	"github.com/ademboukabes/affichaw/internal/store"
 )
@@ -121,3 +123,39 @@ func Uninstall() error {
 	}
 	return nil
 }
+
+// Status describes the background service in a few words, e.g.
+// "running (launchd, PID 4242)" or "not installed".
+func Status() string {
+	unit, _, err := paths()
+	if err != nil {
+		return "not available on this system"
+	}
+	if _, err := os.Stat(unit); err != nil {
+		return "not installed"
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		out, err := exec.Command("launchctl", "list", label).Output()
+		if err != nil {
+			return "installed, not loaded (run 'affichaw install')"
+		}
+		if m := pidRe.FindSubmatch(out); m != nil {
+			return "running (launchd, PID " + string(m[1]) + ")"
+		}
+		return "installed, not running"
+	case "linux":
+		out, _ := exec.Command("systemctl", "--user", "is-active", "affichaw.service").Output()
+		switch s := strings.TrimSpace(string(out)); s {
+		case "active":
+			return "running (systemd)"
+		case "":
+			return "installed, state unknown"
+		default:
+			return "installed, " + s
+		}
+	}
+	return "unknown"
+}
+
+var pidRe = regexp.MustCompile(`"PID" = (\d+);`)

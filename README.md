@@ -57,10 +57,24 @@ The first time, it asks for your **student ID (matricule)** and **password**, ch
 | `affichaw` | set up on first run, then watch |
 | `affichaw install` | run in the background at every login (launchd on macOS, systemd on Linux) |
 | `affichaw uninstall` | remove the background service |
+| `affichaw status` | show whether affichaw is running, its last and next check, and the last new grades |
 | `affichaw once` | check once and exit (for cron) |
 | `affichaw test` | send a test notification |
 | `affichaw setup` | redo the setup |
 | `affichaw reset` | delete everything: config, history, stored password |
+
+Example of `affichaw status`:
+
+```
+  Service        running (launchd, PID 4242)
+  Student ID     202312345678
+  Last check     14:32 (3 min ago), OK
+  Next check     around 14:47 (in 12 min)
+  Check every    ~15 min
+  Notifications  desktop + ntfy
+  Grades seen    12
+  Last new       Graph Theory - Exam (yesterday 18:05)
+```
 
 ### Sleep, shutdown and lost connection
 

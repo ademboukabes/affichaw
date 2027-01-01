@@ -29,6 +29,7 @@ Usage:
   affichaw              set up on first run, then watch
   affichaw run          watch without asking anything (for a service)
   affichaw once         check once and exit
+  affichaw status       show whether affichaw is running and its last check
   affichaw setup        redo the setup
   affichaw test         send a test notification
   affichaw install      run in the background at every login (macOS/Linux)
@@ -70,6 +71,8 @@ func dispatch(cmd string) error {
 	switch cmd {
 	case "", "run", "once":
 		return watch(cmd)
+	case "status":
+		return status(os.Stdout)
 	case "setup":
 		_, _, err := setup.Run()
 		return err
