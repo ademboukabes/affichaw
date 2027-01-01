@@ -1,0 +1,83 @@
+<h1 align="center">affichaw 📢</h1>
+
+<p align="center"><b>« Affichaw ? »</b> Stop refreshing PROGRES every hour.<br>
+affichaw watches your <b>PROGRES (WebEtu)</b> account and notifies you the moment a teacher publishes a grade.</p>
+
+---
+
+## What it watches
+
+| Event | Notification |
+|---|---|
+| Exam grade published (regular session) | `Théorie des graphes · Examen : 16/20` |
+| Make-up (rattrapage) grade | `Analyse · Rattrapage : 11/20` |
+| Continuous assessment (TD/TP) | `Réseaux · TD/TP (CC) : 14/20` |
+| Semester average | `Semestre 5 · Moyenne : 12.48/20` |
+| Annual result / jury decision | `Bilan annuel · Résultat : 12.48 Admis(e)` |
+| A grade changed (after a recours) | `… : 13/20 (avant 11)` |
+
+On the first run affichaw records what is already published, so you only get alerts for **new** grades.
+
+## Notifications
+
+| Channel | Setup | Works when the laptop is off? |
+|---|---|---|
+| **Desktop** (macOS, Linux, Windows) | nothing | no |
+| **ntfy** (recommended for your phone) | install the free [ntfy app](https://ntfy.sh), scan the QR code that affichaw prints. No account. | yes, if affichaw runs on a server |
+| **Telegram** | create a bot with [@BotFather](https://t.me/BotFather), paste its token | yes, if affichaw runs on a server |
+
+The ntfy topic is a random name (`affichaw-3f9a…`). Anyone who knows it can read it, so keep it to yourself, or turn off *show grades* during setup to only receive the subject name.
+
+## Install
+
+```bash
+go install github.com/ademboukabes/affichaw/cmd/affichaw@latest
+```
+
+Or download a binary from the [releases](https://github.com/ademboukabes/affichaw/releases/latest).
+
+## Usage
+
+One command:
+
+```bash
+affichaw
+```
+
+The first time, it asks for your **matricule** and **password**, checks them against PROGRES, sets up notifications, then starts watching. After that, `affichaw` starts watching right away.
+
+| Command | What it does |
+|---|---|
+| `affichaw` | set up on first run, then watch |
+| `affichaw install` | run in the background at every login (launchd on macOS, systemd on Linux) |
+| `affichaw uninstall` | remove the background service |
+| `affichaw once` | check once and exit (for cron) |
+| `affichaw test` | send a test notification |
+| `affichaw setup` | redo the setup |
+| `affichaw reset` | delete everything: config, history, stored password |
+
+### Running on a server / Raspberry Pi
+
+To get alerts on your phone while your laptop is off, run affichaw on any always-on machine. Run `affichaw setup` once in a terminal there, then:
+
+```bash
+AFFICHAW_PASSWORD='…' affichaw run
+```
+
+`AFFICHAW_PASSWORD` is only needed where there is no OS keychain.
+
+## Privacy & security
+
+- Your password is stored in the **OS keychain** (macOS Keychain, Windows Credential Manager, Linux Secret Service), never in a plain file. It is sent only to PROGRES (`progres.mesrs.dz` / `api-webetu.mesrs.dz`).
+- Config and history live in `~/.config/affichaw/`, readable by you only (mode `0600`).
+- affichaw checks every 15 minutes by default (minimum 5) with random jitter, and backs off when PROGRES is down. Please don't lower it: the server is shared by every student in Algeria.
+
+## Limitations
+
+- **2FA**: if you enabled two-factor authentication in the PROGRES app, affichaw cannot log in yet and will tell you so.
+- The PROGRES API is unofficial and undocumented (see [progress-cli's API notes](https://github.com/ademboukabes/progress-cli/blob/main/docs/API.md)). It can change without notice.
+- Only use it with your own account.
+
+## License
+
+MIT
