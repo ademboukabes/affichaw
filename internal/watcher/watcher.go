@@ -163,6 +163,9 @@ type Watcher struct {
 	// OfflinePoll is how often connectivity is checked while offline.
 	// Zero means one minute.
 	OfflinePoll time.Duration
+
+	enr   *progres.Enrollment // cached current enrollment
+	enrAt time.Time
 }
 
 // IsOnline tells "no internet here" apart from "PROGRES is down" by opening
@@ -221,12 +224,7 @@ func (w *Watcher) Check() (changes []Change, err error) {
 	if err := w.ensureLogin(); err != nil {
 		return nil, err
 	}
-	dia, err := w.Client.CurrentEnrollment()
-	if errors.Is(err, progres.ErrUnauthorized) {
-		if err = w.Client.Login(w.Cfg.StudentID, w.Password); err == nil {
-			dia, err = w.Client.CurrentEnrollment()
-		}
-	}
+	dia, err := w.enrollment()
 	if err != nil {
 		return nil, err
 	}
@@ -274,6 +272,28 @@ func (w *Watcher) Check() (changes []Change, err error) {
 		return changes, err
 	}
 	return changes, nil
+}
+
+// enrollmentTTL is how long the current enrollment is reused before asking
+// PROGRES again (it only changes once a year).
+const enrollmentTTL = 12 * time.Hour
+
+// enrollment returns the current enrollment, from cache when recent.
+func (w *Watcher) enrollment() (progres.Enrollment, error) {
+	if w.enr != nil && time.Since(w.enrAt) < enrollmentTTL {
+		return *w.enr, nil
+	}
+	e, err := w.Client.CurrentEnrollment()
+	if errors.Is(err, progres.ErrUnauthorized) {
+		if err = w.Client.Login(w.Cfg.StudentID, w.Password); err == nil {
+			e, err = w.Client.CurrentEnrollment()
+		}
+	}
+	if err != nil {
+		return progres.Enrollment{}, err
+	}
+	w.enr, w.enrAt = &e, time.Now()
+	return e, nil
 }
 
 // status records activity for 'affichaw status'. A failure only gets logged:
