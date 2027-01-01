@@ -1,0 +1,150 @@
+// Package store keeps affichaw's files in ~/.config/affichaw (mode 0600) and
+// the password in the OS keychain.
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/zalando/go-keyring"
+)
+
+const keyringService = "affichaw"
+
+// Config is what the user chose during setup.
+type Config struct {
+	Matricule       string `json:"matricule"`
+	IntervalMinutes int    `json:"interval_minutes"`
+	ShowGrades      bool   `json:"show_grades"`
+
+	Desktop bool `json:"desktop"`
+
+	NtfyServer string `json:"ntfy_server,omitempty"`
+	NtfyTopic  string `json:"ntfy_topic,omitempty"`
+
+	TelegramToken  string `json:"telegram_token,omitempty"`
+	TelegramChatID int64  `json:"telegram_chat_id,omitempty"`
+}
+
+// State is the last snapshot of published grades, per enrollment.
+type State struct {
+	DiaID    int               `json:"dia_id"`
+	Snapshot map[string]string `json:"snapshot"`
+}
+
+// Dir returns the config directory, creating it when needed.
+func Dir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	d := filepath.Join(home, ".config", "affichaw")
+	return d, os.MkdirAll(d, 0o700)
+}
+
+func file(name string) (string, error) {
+	d, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, name), nil
+}
+
+func writeJSON(name string, v any) error {
+	p, err := file(name)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p), name+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
+}
+
+func readJSON(name string, v any) error {
+	p, err := file(name)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+// LoadConfig reads the config. ok is false when there is none yet.
+func LoadConfig() (c Config, ok bool, err error) {
+	err = readJSON("config.json", &c)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, false, nil
+	}
+	return c, err == nil, err
+}
+
+// SaveConfig writes the config.
+func SaveConfig(c Config) error { return writeJSON("config.json", c) }
+
+// LoadState reads the last snapshot; a missing file gives an empty state.
+func LoadState() (State, error) {
+	var s State
+	err := readJSON("state.json", &s)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return s, err
+}
+
+// SaveState writes the snapshot.
+func SaveState(s State) error { return writeJSON("state.json", s) }
+
+// Reset deletes every file and the stored password.
+func Reset(matricule string) error {
+	d, err := Dir()
+	if err != nil {
+		return err
+	}
+	if matricule != "" {
+		_ = DeletePassword(matricule)
+	}
+	return os.RemoveAll(d)
+}
+
+// SavePassword stores the password in the OS keychain.
+func SavePassword(matricule, password string) error {
+	return keyring.Set(keyringService, matricule, password)
+}
+
+// LoadPassword reads the password: the AFFICHAW_PASSWORD environment variable
+// wins (for servers without a keychain), then the OS keychain.
+func LoadPassword(matricule string) (string, error) {
+	if p := os.Getenv("AFFICHAW_PASSWORD"); p != "" {
+		return p, nil
+	}
+	return keyring.Get(keyringService, matricule)
+}
+
+// DeletePassword removes the password from the keychain.
+func DeletePassword(matricule string) error {
+	return keyring.Delete(keyringService, matricule)
+}
