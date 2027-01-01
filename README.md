@@ -29,10 +29,12 @@ On the first run affichaw records what is already published, so you only get ale
 | Channel | Setup | Works when the laptop is off? |
 |---|---|---|
 | **Desktop** (macOS, Linux, Windows) | nothing | no |
-| **ntfy** (recommended for your phone) | install the free [ntfy app](https://ntfy.sh), scan the QR code that affichaw prints. No account. | yes, if affichaw runs on a server |
+| **ntfy** (recommended for your phone) | install the free [ntfy app](https://ntfy.sh), tap "+" and enter the topic affichaw gives you (e.g. `affichaw-k7m2-x9qp-4tdw`). No account. | yes, if affichaw runs on a server |
 | **Telegram** | create a bot with [@BotFather](https://t.me/BotFather), paste its token | yes, if affichaw runs on a server |
 
-The ntfy topic is a random name (`affichaw-3f9a...`). Anyone who knows it can read it, so keep it to yourself, or turn off *show grades* during setup to only receive the subject name.
+The ntfy topic is a random name. Anyone who knows it can read it, so keep it to yourself, or turn off *show grades* during setup to only receive the subject name. `affichaw status` shows it again if you need it on a new phone.
+
+On Xiaomi, Oppo, Realme or Samsung phones, turn off battery optimization for ntfy, otherwise notifications can arrive late.
 
 ## Install
 

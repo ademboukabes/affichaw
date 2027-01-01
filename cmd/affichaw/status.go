@@ -60,6 +60,9 @@ func renderStatus(out io.Writer, cfg store.Config, st store.State, svc, channels
 
 	row("Check every", fmt.Sprintf("~%d min", cfg.IntervalMinutes))
 	row("Notifications", channels)
+	if cfg.NtfyTopic != "" {
+		row("ntfy topic", cfg.NtfyTopic)
+	}
 	row("Grades seen", fmt.Sprint(len(st.Snapshot)))
 	if len(s.LastNew) > 0 {
 		row("Last new", strings.Join(s.LastNew, ", ")+" ("+clock(s.LastNewAt, now)+")")

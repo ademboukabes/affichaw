@@ -4,7 +4,6 @@ package setup
 import (
 	"bufio"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/skip2/go-qrcode"
 	"golang.org/x/term"
 
 	"github.com/ademboukabes/affichaw/internal/notify"
@@ -136,18 +134,13 @@ Notifications on your phone:
 }
 
 func setupNtfy(cfg *store.Config) {
-	b := make([]byte, 10)
-	_, _ = rand.Read(b)
-	n := notify.Ntfy{Server: "https://ntfy.sh", Topic: "affichaw-" + hex.EncodeToString(b)}
+	n := notify.Ntfy{Server: "https://ntfy.sh", Topic: NewTopic()}
 
 	fmt.Println(`
-1. Install the "ntfy" app (Play Store / App Store / F-Droid).
-2. Tap "+" and subscribe to this topic (or scan the QR code):`)
-	fmt.Printf("\n   %s\n\n", n.SubscribeURL())
-	if qr, err := qrcode.New(n.SubscribeURL(), qrcode.Low); err == nil {
-		fmt.Println(qr.ToSmallString(false))
-	}
-	fmt.Println("   The topic name is random: keep it to yourself, that is what keeps it private.")
+1. Install the "ntfy" app on your phone (Play Store / App Store).
+2. In the app, tap "+" and enter this topic:`)
+	fmt.Printf("\n     %s\n\n", n.Topic)
+	fmt.Println("   Keep it to yourself: anyone who knows it can read your notifications.")
 	ask("\nPress Enter once subscribed", "")
 	for {
 		if err := n.Send(notify.Message{Title: "affichaw", Body: "Test successful. Your grades will arrive here."}); err != nil {
@@ -156,11 +149,38 @@ func setupNtfy(cfg *store.Config) {
 		if yes("Did you receive the test notification?", true) {
 			break
 		}
+		fmt.Println("Check the topic name in the app. On Xiaomi, Oppo, Realme or Samsung, also turn off battery optimization for ntfy.")
 		if !yes("Try again?", true) {
 			break
 		}
 	}
 	cfg.NtfyServer, cfg.NtfyTopic = n.Server, n.Topic
+}
+
+// topicAlphabet has no look-alike characters (no 0/o, 1/l/i).
+const topicAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+
+// NewTopic returns a random ntfy topic that is easy to type, such as
+// "affichaw-k7m2-x9qp-4tdw". Its 12 random characters (about 59 bits) make
+// it impossible to guess.
+func NewTopic() string {
+	var b strings.Builder
+	b.WriteString("affichaw")
+	buf := make([]byte, 1)
+	for i := 0; i < 12; {
+		_, _ = rand.Read(buf)
+		// Reject bytes past the last full multiple of the alphabet size, so
+		// every character is equally likely.
+		if int(buf[0]) >= 256/len(topicAlphabet)*len(topicAlphabet) {
+			continue
+		}
+		if i%4 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(topicAlphabet[int(buf[0])%len(topicAlphabet)])
+		i++
+	}
+	return b.String()
 }
 
 func setupTelegram(cfg *store.Config) {
